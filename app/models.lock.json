@@ -1,0 +1,89 @@
+{
+  "models": [
+    {
+      "file": "scale2x.onnx",
+      "sourcePath": "onnx_models/swin_unet/art/scale2x.onnx",
+      "owner": "nagadomi",
+      "scale": 2,
+      "noise": "off",
+      "format": "ONNX",
+      "opset": 17,
+      "sha256": "581a69575295f5e082531b1ce6974dc27977576601b1d15c4c89d69b48c6ebef",
+      "bytes": 16727049,
+      "color": "RGB float32 0..1",
+      "tile": [
+        112,
+        160
+      ],
+      "padding": "replicate 8, blend 16 output pixels",
+      "license": "MIT",
+      "status": "test-approved",
+      "changes": "none"
+    },
+    {
+      "file": "noise0_scale2x.onnx",
+      "sourcePath": "onnx_models/swin_unet/art/noise0_scale2x.onnx",
+      "owner": "nagadomi",
+      "scale": 2,
+      "noise": "noise0",
+      "format": "ONNX",
+      "opset": 17,
+      "sha256": "9af63e6436b54db0f6c62a8412fb9bb47bbfc9c456987a27fe723854805f19ef",
+      "bytes": 16727049,
+      "color": "RGB float32 0..1",
+      "tile": [
+        112,
+        160
+      ],
+      "padding": "replicate 8, blend 16 output pixels",
+      "license": "MIT",
+      "status": "test-approved",
+      "changes": "none"
+    },
+    {
+      "file": "v3-scale2x.onnx",
+      "sourcePath": "https://unlimited.waifu2x.net/models/swin_unet_v3/art/scale2x.onnx",
+      "owner": "nagadomi",
+      "scale": 2,
+      "noise": "off",
+      "format": "ONNX",
+      "opset": 20,
+      "sha256": "faa388da0c0acae10840938284b9f0f0228013036e130c816782e1c20c468f6b",
+      "bytes": 16554788,
+      "color": "RGB float32 0..1",
+      "tile": [
+        96,
+        160
+      ],
+      "padding": "replicate 8, blend 16 output pixels",
+      "license": "MIT",
+      "status": "test-approved",
+      "changes": "none",
+      "sourceSHA256": "faa388da0c0acae10840938284b9f0f0228013036e130c816782e1c20c468f6b"
+    },
+    {
+      "file": "v3-noise0_scale2x.onnx",
+      "sourcePath": "https://unlimited.waifu2x.net/models/swin_unet_v3/art/noise0_scale2x.onnx",
+      "owner": "nagadomi",
+      "scale": 2,
+      "noise": "noise0",
+      "format": "ONNX",
+      "opset": 20,
+      "sha256": "8ebf25acfd6c1602f06f09ba3005b5dbff84df9c66d4f4e93dd0d8db6eb9504c",
+      "bytes": 16554741,
+      "color": "RGB float32 0..1",
+      "tile": [
+        96,
+        160
+      ],
+      "padding": "replicate 8, blend 16 output pixels",
+      "license": "MIT",
+      "status": "test-approved",
+      "changes": "none",
+      "sourceSHA256": "8ebf25acfd6c1602f06f09ba3005b5dbff84df9c66d4f4e93dd0d8db6eb9504c"
+    }
+  ],
+  "source": "https://github.com/nagadomi/nunif/releases/download/0.0.0/waifu2x_onnx_models_20250502.zip",
+  "sourceSHA256": "4d531e299884f8895df82947939f85c5ff6fca15236b9b72f1aa8ea476132e08",
+  "licenseEvidence": "https://github.com/nagadomi/waifu2x/issues/478#issuecomment-5018151008"
+}

@@ -1,0 +1,8 @@
+Swin UNet Art 2x / noise0 2x, nagadomi, MIT. See WAIFU-LICENSE and models.lock.json.
+https://github.com/nagadomi/nunif
+ONNX Runtime Web 1.22.0, Microsoft, MIT. See ORT-LICENSE and ORT-ThirdPartyNotices.txt.
+https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz
+npm shasum ad9b16d535bc4f4a51e325723e0d1a7f422c39be
+art.png is the AI-generated illustration from the Kenrori UI prototype, separate from the software licenses.
+Swin UNet V3 Art 2x, nagadomi, MIT. See models.lock.json for file URLs and hashes.
+Benchmark code in bench/{runner,utils,models,seam_blending}.js from https://unlimited.waifu2x.net/js/ and helper weights from nagadomi/nunif release 0.0.0 waifu2x_onnx_models_20250502.zip. MIT, see WAIFU-LICENSE.

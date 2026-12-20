@@ -1,0 +1,29 @@
+<meta charset=utf-8>
+<script src="ort.wasm.min.js"></script>
+<script>
+ort.env.wasm.numThreads=1
+async function read(src){let im=new Image;im.src=src;await im.decode();return im}
+function ctx(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d',{willReadFrequently:true})}
+async function fixture(id){
+ let c=ctx(384,224),d=ctx(192,112)
+ if(id==='manga'){
+ c.fillStyle='#fff';c.fillRect(0,0,384,224);c.fillStyle='#191919'
+ for(let y=0;y<224;y+=6)for(let x=y%12?3:0;x<384;x+=6){c.beginPath();c.arc(x,y,1.55,0,7);c.fill()}
+ c.fillStyle='white';c.strokeStyle='black';c.lineWidth=3
+ c.beginPath();c.ellipse(192,110,175,92,0,0,7);c.fill();c.stroke()
+ c.fillStyle='black';c.textAlign='center';c.font='bold 27px sans-serif'
+ c.fillText('Đừng ngoảnh lại!',192,87);c.font='24px sans-serif';c.fillText('Cậu vẫn ổn chứ?',192,126);c.font='18px sans-serif';c.fillText('Ừ, mình ổn mà.',192,159)
+ }else{let im=await read('art.png');c.drawImage(im,im.width*.126,im.height*.18,im.width*.49,im.width*.49*224/384,0,0,384,224)}
+ d.imageSmoothingQuality='high';d.drawImage(c.canvas,0,0,192,112)
+ if(id==='jpeg')d.drawImage(await read(d.canvas.toDataURL('image/jpeg',.38)),0,0)
+ return [c.canvas.toDataURL(),d.canvas.toDataURL()]
+}
+async function reference(src,arch,method){
+ const {onnxRunner}=await import('./runner.js'),{CONFIG}=await import('./models.js'),{onnxSession}=await import('./utils.js')
+ onnxSession.backend='wasm'
+ let d=ctx(192,112),out=ctx(384,224)
+ d.drawImage(await read(src),0,0)
+ await onnxRunner.tiled_render(d.getImageData(0,0,192,112),CONFIG.get_config(arch,'art',method),null,0,256,false,out.canvas,()=>{})
+ return out.canvas.toDataURL()
+}
+</script>

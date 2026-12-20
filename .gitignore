@@ -1,0 +1,13 @@
+__pycache__/
+.venv/
+.env*
+.cache/
+app/*.onnx
+app/ort*
+bench/*.onnx
+bench/ort*
+bench/art.png
+bench/models/swin_unet*/
+*.zip
+/Kenrori-*.png
+/So-sanh-*.png
