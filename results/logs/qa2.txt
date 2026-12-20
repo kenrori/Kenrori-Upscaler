@@ -1,0 +1,14 @@
+width 320
+width 360
+width 390
+width 430
+width 768
+width 1024
+width 1363
+Chưa hỗ trợ nền trong suốt.
+adapter False
+Đã xong · CPU · 3.0 s
+Đã xong · CPU · 3.5 s
+Sai mã kiểm tra model
+Errors []
+PASS

@@ -1,0 +1,122 @@
+<!doctype html><html lang=vi><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Kenrori Upscaler</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101215;color:#f3f5f6;font:16px Arial,sans-serif;--a:#62e7ce;--b:#303439;--m:#a8afb9;color-scheme:dark}header,nav,footer,.row,button,.logo,.tools{display:flex;align-items:center;gap:10px}header,nav,footer,.row{justify-content:space-between}header{height:72px;padding:0 4%;border-bottom:1px solid var(--b)}.logo{font-size:21px;letter-spacing:-.8px}.logo b{color:var(--a)}.logo strong{font-weight:700}svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}.logo svg{width:32px;height:36px;color:var(--a);stroke-width:3}button,select{font:600 14px Arial;color:inherit;border:1px solid #393d44;border-radius:9px;background:#212429;cursor:pointer;padding:0 14px;min-height:40px;justify-content:center}button:hover{background:#34393f}button:disabled{opacity:.4}main{width:92%;max-width:1540px;margin:26px auto;display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:26px}nav{height:42px;margin-bottom:16px}.name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px}button.flat{border:0;background:none;padding:0 5px;color:var(--m);min-width:32px}button.flat:hover{color:white}.tools{gap:5px}.tools span{font-size:14px;min-width:46px;text-align:center}.stage{position:relative;aspect-ratio:1.5;overflow:hidden;background:#07090c;border-radius:14px;--x:46%;isolation:isolate}.stage canvas{position:absolute;width:100%;height:100%;object-fit:contain;transform:scale(var(--z,1))}.before{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--x)) 0 0);background:#07090c}.tag{position:absolute;top:16px;background:#090d13c9;color:white;padding:7px 11px;border-radius:6px;font-size:13px;left:16px}.tag.r{left:auto;right:16px}.divider{position:absolute;left:var(--x);height:100%;width:2px;background:white;display:grid;place-items:center}.divider i{position:absolute;width:42px;height:42px;background:white;color:#121416;display:grid;place-items:center;border-radius:50%;box-shadow:0 2px 14px #0005}.stage input{position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}.stage:focus-within{outline:2px solid var(--a)}footer{margin:14px 0;color:var(--m);font-size:14px}aside,dialog{background:#191c20;border:1px solid var(--b);border-radius:16px;padding:22px;align-self:start}h2{font-size:19px;margin:0}label,.lbl{display:block;margin:23px 0 10px;font-size:14px;color:#d4d9df}.options{display:flex;gap:6px}.options button{flex:1;padding:0 4px;font-weight:500;color:#c7ced5}.options button.active{border-color:var(--a);color:var(--a);background:#193430}#preset{display:grid;grid-template-columns:1fr 1fr;gap:8px}#preset button{height:48px;gap:8px}input{accent-color:var(--a)}.slider{width:100%;margin:4px 0;cursor:pointer}small{font-size:13px;color:var(--m);line-height:1.5}.save{background:var(--a);color:#09251f;border:0;width:100%;height:48px;font-size:16px;margin:19px 0 12px}.save:hover{background:#97f5df}aside .row+.row{margin-top:12px}.out{border-top:1px solid var(--b);padding-top:18px;margin-top:22px;font-size:14px}select{min-height:34px;padding:0 9px}dialog{max-width:min(430px,95%);color:white;line-height:1.6}dialog::backdrop{background:#000a}#hint{color:var(--a);font-size:14px}.left{min-width:0}#details{color:var(--m);font-size:13px;text-align:center}#reset{min-height:28px}#load{background:transparent}#load:hover{border-color:var(--a)}#demo{font-weight:400}#sample{font-size:13px}#dim{color:var(--a)}.stage:fullscreen{background:#07090c;border-radius:0}#file{display:none}
+@media(max-width:900px){main{grid-template-columns:1fr;gap:4px;max-width:720px;margin-top:12px}header{height:60px}.logo{font-size:18px;gap:6px}.logo svg{width:26px}#load{padding:0 10px;min-height:36px}nav{margin-bottom:8px}aside{padding:17px}#preset{grid-template-columns:repeat(4,1fr);gap:5px}#preset button{flex-direction:column;height:60px;gap:5px;font-size:13px}label,.lbl{margin:16px 0 8px}.tag{top:10px;left:10px;padding:5px 8px}.tag.r{right:10px}.divider i{width:34px;height:34px}footer{margin:7px 0;font-size:13px}aside .save{margin-top:13px}h2{font-size:17px}.name{font-size:14px}.tools{gap:1px}.tools button{min-width:29px}.stage{border-radius:11px}}@media(max-width:470px){#help span{display:none}.tools span{min-width:40px}.logo{font-size:17px}header .tools{gap:6px}#load{font-size:13px}#load svg{width:16px}.options button{font-size:13px}}@media(max-width:365px){#load svg,#preset svg{display:none}#preset button{height:40px}}
+#noise{display:flex}#noise button{flex:1;padding:4px}#details{line-height:1.5;overflow-wrap:anywhere}#save:disabled{display:none}#save{margin-top:10px}#bar{margin-top:12px}[hidden]{display:none!important}aside label.row{margin:13px 0;font-size:14px}#history{display:block;font:14px/1.6 Arial;color:var(--a);cursor:pointer}#compare{accent-color:var(--a);width:18px;height:18px;vertical-align:middle}#run,#save{min-height:48px}#noise button{min-height:44px}</style>
+<header><div class=logo><svg viewBox="0 0 32 32"><path d="M4 4v24M10 4v14L24 4h5L17 16l12 12h-6l-9-9-4 4v5"/></svg><strong>Kenrori <b>Upscaler</b></strong></div><div class=tools><button id=help class=flat aria-label="Hướng dẫn" data-i=help><span>Hướng dẫn</span></button><button id=load data-i=plus>Chọn ảnh</button></div></header>
+<main><section class=left><nav><div class=name id=name>Momiji.png</div><div class=tools><button id=minus class=flat data-i=minus aria-label="Thu nhỏ"></button><span id=zoom>100%</span><button id=plus class=flat data-i=plus aria-label="Phóng to"></button><button class=flat id=fit data-i=fit aria-label="Vừa khung"></button><button class=flat data-i=full id=full aria-label="Toàn màn hình"></button></div></nav>
+<div class=stage id=stage><canvas id=after></canvas><div class=before><canvas hidden id=alternate></canvas><canvas id=before></canvas></div><span id=leftTag class=tag>Ảnh gốc</span><span class="tag r" id=right>Sau 2×</span><div class=divider><i data-i=split></i></div><input id=split type=range min=0 max=100 value=46 aria-label="So sánh ảnh trước và sau"></div>
+<footer><span id=source></span><button id=sample class=flat data-i=image>Ảnh mẫu</button></footer><label id=history hidden><input type=checkbox hidden id=compare> So với bản trước · <span id=prevName></span></label><div id=hint role=status></div></section>
+<aside><div class=row><h2>Thiết lập ảnh</h2><button id=reset class=flat data-i=reset aria-label="Đặt lại" title="Đặt lại"></button></div>
+<label class=row>Loại ảnh<select id=profile><option value=art>Anime / Tranh</option><option value=ink>Manga / Chữ</option><option value=jpeg>JPEG nén</option></select></label>
+<label class=row>Model 2×<select id=model><option value=2>Swin UNet V3</option><option value=0>Swin UNet Art</option></select></label>
+<label class=row>Xử lý<select id=backend><option value=auto>Tự động</option><option value=cpu>Chỉ CPU</option></select></label>
+<div class=lbl>Khử nhiễu</div>
+
+<div class=options id=noise><button class=active>Giữ nét</button><button>Khử nhiễu nhẹ</button></div>
+<div class=out><div class=row>PNG đầu ra <strong id=dim></strong></div></div>
+<button disabled class=save id=run>Phóng ảnh 2×</button>
+<progress hidden id=bar style="width:100%;accent-color:var(--a)"></progress>
+<div id=details role=status>P2 · Xử lý ngay trên máy</div>
+<button class=save id=save disabled data-i=save>Tải PNG</button>
+</aside></main>
+<input type=file id=file accept="image/png,image/jpeg,image/webp"><dialog id=info><h2>Thử Kenrori Upscaler</h2><p>Chọn ảnh hoặc thả tệp vào cửa sổ. Kéo vạch trắng để so sánh. Nút + và − thay đổi độ phóng so với khung xem.</p><p>Bản thử chạy AI trên CPU. Dùng ảnh PNG, JPEG hoặc WebP tĩnh, không trong suốt, tối đa 1 triệu điểm ảnh. Bấm Phóng ảnh rồi kéo vạch so sánh. Model tải khoảng 17 MB mỗi chế độ. Ảnh mẫu được thu nhỏ trước khi xử lý. Đổi model hoặc chế độ và chạy lại để so với lần trước. Manga / Chữ thử giữ nét và chấm tram. JPEG nén giảm viền khối 8 px. Chế độ tự động thử WebGPU nếu có rồi chuyển sang CPU khi lỗi.</p><button class=save onclick="this.parentElement.close()">Đã hiểu</button></dialog>
+<script>
+const $=id=>document.getElementById(id),icons={help:'M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0M9 9a3 3 0 1 1 5 2l-2 2v1M12 17h.01',plus:'M5 12h14M12 5v14',minus:'M5 12h14',fit:'M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5M8 9h8v6H8z',full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',split:'M8 8l-4 4 4 4m8-8 4 4-4 4',reset:'M3 4v6h6M4 9a9 9 0 1 1 0 7',image:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M16 8h.1',auto:'M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4M12 8a4 4 0 1 0 .1 0',anime:'M2 12Q12 -2 22 12Q12 26 2 12M12 8a4 4 0 1 0 .1 0',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',paint:'M3 21q1-2 1-4a4 4 0 1 1 4 4zM8 13 19 3q3-2 2 2L11 16',save:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5'};
+document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[b.dataset.i]+'"/></svg>'));
+let z=1,mode=0,job=null,seq=0
+const b=$('before'),a=$('after'),run=$('run'),save=$('save'),msg=$('details'),bar=$('bar')
+let watchdog
+function stop(){
+ clearTimeout(watchdog)
+ job?.terminate();job=null;bar.hidden=true;run.textContent='Phóng ảnh 2×'
+}
+function reset(){
+ b.hidden=false;$('alternate').hidden=true;$('alternate').width=1;
+ stop();save.disabled=true;a.width=b.width;a.height=b.height;a.getContext('2d').drawImage(b,0,0)
+ $('right').textContent='Chưa xử lý';msg.textContent='P2 · Xử lý ngay trên máy'
+}
+function render(){
+ clearHistory();
+ reset();$('source').textContent=b.width+' × '+b.height+' px';$('dim').textContent=2*b.width+' × '+2*b.height
+ $('hint').textContent='';run.disabled=false
+}
+function zoom(v){z=Math.min(4,Math.max(.5,v));$('zoom').textContent=z*100+'%';$('stage').style.setProperty('--z',z)}
+function openPic(u,title,demo){let token=++seq,im=new Image();im.onload=()=>{if(!demo)URL.revokeObjectURL(u);if(token!==seq)return;if(!demo&&(im.width*im.height>1000000||Math.max(im.width,im.height)>4096)){$('hint').textContent='Chọn ảnh dưới 1 megapixel cho bản thử.';return}let b=$('before');b.width=demo?384:im.width;b.height=demo?256:im.height;b.getContext('2d').drawImage(im,0,0,b.width,b.height);$('name').textContent=title;$('stage').style.aspectRatio=Math.max(.95,Math.min(2,im.width/im.height));zoom(1);render()};im.onerror=()=>{if(!demo)URL.revokeObjectURL(u);if(token!==seq)return;$('hint').textContent='Không mở được ảnh. Hãy thử PNG, JPG hoặc WebP.'};im.src=u}
+$('sample').onclick=()=>openPic('art.png','Momiji.png',true);$('sample').click();$('load').onclick=()=>$('file').click();$('file').onchange=e=>{let f=e.target.files[0];if(f)openPic(URL.createObjectURL(f),f.name,false);e.target.value=''};window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();let f=e.dataTransfer.files[0];if(f&&/^image\/(jpeg|png|webp)$/.test(f.type))openPic(URL.createObjectURL(f),f.name,false)};
+$('split').oninput=e=>$('stage').style.setProperty('--x',e.target.value+'%');$('plus').onclick=()=>zoom(z+.25);$('minus').onclick=()=>zoom(z-.25);$('fit').onclick=()=>zoom(1);$('full').onclick=async()=>{try{if(!document.fullscreenElement)await $('stage').requestFullscreen();else await document.exitFullscreen()}catch{zoom(z===1?1.75:1)}};$('help').onclick=()=>$('info').showModal();
+let previous=null,previousLabel='',currentLabel=''
+const profile=$('profile'),model=$('model'),backend=$('backend'),compare=$('compare')
+function clearHistory(){
+ previous=null;previousLabel='';currentLabel='';compare.hidden=true;compare.checked=false
+ $('history').hidden=true;$('leftTag').textContent='Ảnh gốc'
+}
+function remember(){
+ if(currentLabel){
+  previous=a.getContext('2d').getImageData(0,0,a.width,a.height)
+  previousLabel=currentLabel;currentLabel=''
+ }
+ compare.checked=false;$('history').hidden=true;$('leftTag').textContent='Ảnh gốc'
+ reset()
+}
+const options=[...$('noise').children]
+function selectNoise(i){
+ mode=i;options.forEach((v,j)=>{v.classList.toggle('active',j===i);v.setAttribute('aria-pressed',i===j)})
+}
+options.forEach((button,i)=>button.onclick=()=>{if(mode!==i){remember();selectNoise(i)}})
+profile.onchange=()=>{remember();selectNoise(profile.value==='jpeg'?1:0)}
+model.onchange=backend.onchange=remember
+$('reset').onclick=()=>{
+ clearHistory();selectNoise(0);model.selectedIndex=profile.selectedIndex=backend.selectedIndex=0
+ reset();zoom(1);$('split').value=46;$('stage').style.setProperty('--x','46%')
+}
+compare.onchange=()=>{
+ const alt=compare.checked
+ const c=$('alternate');c.hidden=!alt;b.hidden=alt
+ if(alt){c.width=previous.width;c.height=previous.height;c.getContext('2d').putImageData(previous,0,0)}
+ $('leftTag').textContent=alt?'Bản trước':'Ảnh gốc'
+}
+run.onclick=()=>{
+ if(job){reset();msg.textContent='Đã hủy';return}
+ remember()
+ if(!isSecureContext||location.protocol==='file:'){msg.textContent='Cần mở qua HTTPS hoặc localhost.';return}
+ const small=matchMedia('(max-width:760px)').matches||navigator.deviceMemory<=4
+ const start=performance.now()
+ function launch(gpu,lite,notice=''){
+  const input=b.getContext('2d').getImageData(0,0,b.width,b.height)
+  for(let i=3;i<input.data.length;i+=4)if(input.data[i]!==255){msg.textContent='Chưa hỗ trợ nền trong suốt.';return}
+  const worker=job=new Worker('worker.js')
+  run.textContent='Hủy xử lý';msg.textContent=notice||'Đang nạp AI · khoảng 17 MB'
+  bar.hidden=false;bar.removeAttribute('value')
+  const engine=gpu?'WebGPU + CPU':'CPU'
+  function fail(reason){
+   if(worker!==job)return
+   stop()
+   if(gpu&&!lite&&!reason.includes('không khả dụng'))return launch(true,true,'Thử ô nhỏ hơn…')
+   if(gpu)return launch(false,true,'WebGPU không dùng được · Chuyển sang CPU')
+   msg.textContent=reason
+  }
+  function monitor(){
+   clearTimeout(watchdog)
+   if(gpu)watchdog=setTimeout(()=>fail('WebGPU quá thời gian'),60000)
+  }
+  monitor()
+  worker.onerror=()=>fail('Không chạy được AI. Hãy thử ảnh nhỏ hơn.')
+  worker.onmessage=({data:d})=>{
+   if(worker!==job)return
+   if(d.error)return fail(d.error)
+   if(d.done){monitor();bar.max=d.total;bar.value=d.done;msg.textContent=engine+' · '+d.done+' / '+d.total+' ô · '+d.tile+' px';return}
+   stop();a.width=d.out.width;a.height=d.out.height;a.getContext('2d').putImageData(d.out,0,0)
+   currentLabel=model.selectedOptions[0].text+' · '+profile.selectedOptions[0].text+' · '+options[mode].textContent
+   if(previous){compare.hidden=false;$('history').hidden=false;$('prevName').textContent=previousLabel}
+   $('right').textContent='P2 · 2×';msg.textContent='Đã xong · '+engine+' · '+((performance.now()-start)/1000).toFixed(1)+' s';save.disabled=false
+  }
+  worker.postMessage({input,mode:Number(model.value)+mode,profile:profile.value,gpu,small:lite},[input.data.buffer])
+ }
+ launch(backend.value==='auto'&&!!navigator.gpu,small)
+}
+save.onclick=()=>a.toBlob(blob=>{
+ if(!blob){msg.textContent='Không đủ bộ nhớ để xuất ảnh.';return}
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='Kenrori-2x.png';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+})
+</script></html>
