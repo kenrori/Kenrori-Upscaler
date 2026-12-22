@@ -1,89 +1,215 @@
 {
+  "version": "P3",
   "models": [
     {
-      "file": "scale2x.onnx",
-      "sourcePath": "onnx_models/swin_unet/art/scale2x.onnx",
-      "owner": "nagadomi",
+      "id": "v3-2x",
+      "file": "v3-scale2x.onnx",
+      "label": "Swin UNet V3",
+      "quality": "best",
       "scale": 2,
       "noise": "off",
-      "format": "ONNX",
-      "opset": 17,
-      "sha256": "581a69575295f5e082531b1ce6974dc27977576601b1d15c4c89d69b48c6ebef",
-      "bytes": 16727049,
-      "color": "RGB float32 0..1",
       "tile": [
-        112,
+        96,
         160
       ],
-      "padding": "replicate 8, blend 16 output pixels",
-      "license": "MIT",
-      "status": "test-approved",
-      "changes": "none"
-    },
-    {
-      "file": "noise0_scale2x.onnx",
-      "sourcePath": "onnx_models/swin_unet/art/noise0_scale2x.onnx",
-      "owner": "nagadomi",
-      "scale": 2,
-      "noise": "noise0",
-      "format": "ONNX",
-      "opset": 17,
-      "sha256": "9af63e6436b54db0f6c62a8412fb9bb47bbfc9c456987a27fe723854805f19ef",
-      "bytes": 16727049,
-      "color": "RGB float32 0..1",
-      "tile": [
-        112,
-        160
-      ],
-      "padding": "replicate 8, blend 16 output pixels",
-      "license": "MIT",
-      "status": "test-approved",
-      "changes": "none"
-    },
-    {
-      "file": "v3-scale2x.onnx",
+      "pad": 8,
+      "bytes": 16554788,
+      "sha256": "faa388da0c0acae10840938284b9f0f0228013036e130c816782e1c20c468f6b",
       "sourcePath": "https://unlimited.waifu2x.net/models/swin_unet_v3/art/scale2x.onnx",
       "owner": "nagadomi",
-      "scale": 2,
-      "noise": "off",
+      "license": "MIT",
       "format": "ONNX",
       "opset": 20,
-      "sha256": "faa388da0c0acae10840938284b9f0f0228013036e130c816782e1c20c468f6b",
-      "bytes": 16554788,
       "color": "RGB float32 0..1",
-      "tile": [
-        96,
-        160
-      ],
-      "padding": "replicate 8, blend 16 output pixels",
-      "license": "MIT",
-      "status": "test-approved",
       "changes": "none",
-      "sourceSHA256": "faa388da0c0acae10840938284b9f0f0228013036e130c816782e1c20c468f6b"
+      "status": "test-approved"
     },
     {
+      "id": "v3-2x-n0",
       "file": "v3-noise0_scale2x.onnx",
-      "sourcePath": "https://unlimited.waifu2x.net/models/swin_unet_v3/art/noise0_scale2x.onnx",
-      "owner": "nagadomi",
+      "label": "Swin UNet V3",
+      "quality": "best",
       "scale": 2,
       "noise": "noise0",
-      "format": "ONNX",
-      "opset": 20,
-      "sha256": "8ebf25acfd6c1602f06f09ba3005b5dbff84df9c66d4f4e93dd0d8db6eb9504c",
-      "bytes": 16554741,
-      "color": "RGB float32 0..1",
       "tile": [
         96,
         160
       ],
-      "padding": "replicate 8, blend 16 output pixels",
+      "pad": 8,
+      "bytes": 16554741,
+      "sha256": "8ebf25acfd6c1602f06f09ba3005b5dbff84df9c66d4f4e93dd0d8db6eb9504c",
+      "sourcePath": "https://unlimited.waifu2x.net/models/swin_unet_v3/art/noise0_scale2x.onnx",
+      "owner": "nagadomi",
       "license": "MIT",
-      "status": "test-approved",
+      "format": "ONNX",
+      "opset": 20,
+      "color": "RGB float32 0..1",
       "changes": "none",
-      "sourceSHA256": "8ebf25acfd6c1602f06f09ba3005b5dbff84df9c66d4f4e93dd0d8db6eb9504c"
+      "status": "test-approved"
+    },
+    {
+      "id": "art-2x",
+      "file": "scale2x.onnx",
+      "label": "Swin UNet Art",
+      "quality": "art",
+      "scale": 2,
+      "noise": "off",
+      "tile": [
+        112,
+        160
+      ],
+      "pad": 8,
+      "bytes": 16727049,
+      "sha256": "581a69575295f5e082531b1ce6974dc27977576601b1d15c4c89d69b48c6ebef",
+      "sourcePath": "onnx_models/swin_unet/art/scale2x.onnx",
+      "owner": "nagadomi",
+      "license": "MIT",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1",
+      "changes": "none",
+      "status": "test-approved"
+    },
+    {
+      "id": "art-2x-n0",
+      "file": "noise0_scale2x.onnx",
+      "label": "Swin UNet Art",
+      "quality": "art",
+      "scale": 2,
+      "noise": "noise0",
+      "tile": [
+        112,
+        160
+      ],
+      "pad": 8,
+      "bytes": 16727049,
+      "sha256": "9af63e6436b54db0f6c62a8412fb9bb47bbfc9c456987a27fe723854805f19ef",
+      "sourcePath": "onnx_models/swin_unet/art/noise0_scale2x.onnx",
+      "owner": "nagadomi",
+      "license": "MIT",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1",
+      "changes": "none",
+      "status": "test-approved"
+    },
+    {
+      "id": "lite-2x",
+      "file": "cunet-scale2x.onnx",
+      "label": "CUNet",
+      "quality": "lite",
+      "scale": 2,
+      "noise": "off",
+      "tile": [
+        156,
+        220
+      ],
+      "pad": 18,
+      "bytes": 5178591,
+      "sha256": "0966d74dd0739a20de358de88c8fa4eb6cb8c3489bb0e941da9751ad4dcdf495",
+      "sourcePath": "onnx_models/cunet/art/scale2x.onnx",
+      "owner": "nagadomi",
+      "license": "MIT",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1",
+      "changes": "none",
+      "status": "test-approved"
+    },
+    {
+      "id": "lite-2x-n0",
+      "file": "cunet-noise0_scale2x.onnx",
+      "label": "CUNet",
+      "quality": "lite",
+      "scale": 2,
+      "noise": "noise0",
+      "tile": [
+        156,
+        220
+      ],
+      "pad": 18,
+      "bytes": 5178591,
+      "sha256": "d87d5ee80b46e4c25e0236dab789eb57251117a75b81c6a4895b62c00fc5f2a2",
+      "sourcePath": "onnx_models/cunet/art/noise0_scale2x.onnx",
+      "owner": "nagadomi",
+      "license": "MIT",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1",
+      "changes": "none",
+      "status": "test-approved"
+    },
+    {
+      "id": "art-4x",
+      "file": "scale4x.onnx",
+      "label": "Swin UNet Art 4×",
+      "quality": "best",
+      "scale": 4,
+      "noise": "off",
+      "tile": [
+        112,
+        160
+      ],
+      "pad": 8,
+      "bytes": 18905524,
+      "sha256": "b3a03d52fb71c86485f354aa07236c2c8ecdd6615d84cbc446e23c43d056b68a",
+      "sourcePath": "onnx_models/swin_unet/art/scale4x.onnx",
+      "owner": "nagadomi",
+      "license": "MIT",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1",
+      "changes": "none",
+      "status": "test-approved"
+    },
+    {
+      "id": "art-4x-n0",
+      "file": "noise0_scale4x.onnx",
+      "label": "Swin UNet Art 4×",
+      "quality": "best",
+      "scale": 4,
+      "noise": "noise0",
+      "tile": [
+        112,
+        160
+      ],
+      "pad": 8,
+      "bytes": 18905524,
+      "sha256": "cca11a8c4650dd9a1926262e01da64ea5e7cbd50099f536e1b4fdf9dc53af3a4",
+      "sourcePath": "onnx_models/swin_unet/art/noise0_scale4x.onnx",
+      "owner": "nagadomi",
+      "license": "MIT",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1",
+      "changes": "none",
+      "status": "test-approved"
     }
   ],
+  "runtime": {
+    "wasm": {
+      "file": "ort-wasm-simd-threaded.wasm",
+      "bytes": 11210254,
+      "sha256": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4"
+    },
+    "webgpu": {
+      "file": "ort-wasm-simd-threaded.jsep.wasm",
+      "bytes": 21872216,
+      "sha256": "b45970d0632383a057c27ca5b660b216f8e00c17cf8db9f6207b5e4abc839368"
+    }
+  },
   "source": "https://github.com/nagadomi/nunif/releases/download/0.0.0/waifu2x_onnx_models_20250502.zip",
+  "sourceBytes": 701149862,
   "sourceSHA256": "4d531e299884f8895df82947939f85c5ff6fca15236b9b72f1aa8ea476132e08",
-  "licenseEvidence": "https://github.com/nagadomi/waifu2x/issues/478#issuecomment-5018151008"
+  "licenseEvidence": "https://github.com/nagadomi/waifu2x/issues/478#issuecomment-5018151008",
+  "runtimeSource": "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz",
+  "runtimeSourceSHA256": "e293551f9d36d003e293d0f2937fee7b3dfdcef76d71d1449b55e2d4157c7aea",
+  "runtimeFiles": {
+    "ort-wasm-simd-threaded.jsep.mjs": "1cbcba8f2c769c1eecbab66a1b1e55ef11704515bf4306373e3db3c37cf6dcd8",
+    "ort-wasm-simd-threaded.jsep.wasm": "b45970d0632383a057c27ca5b660b216f8e00c17cf8db9f6207b5e4abc839368",
+    "ort-wasm-simd-threaded.mjs": "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8",
+    "ort-wasm-simd-threaded.wasm": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4",
+    "ort.wasm.min.js": "65e09376df69107e881b5c34d2d37aed333a366b6d941073ec518168e269b87d",
+    "ort.webgpu.min.js": "4dec2f5e74de2ec0f496d39ef55ec23762e8c6ca58cb958e691c9f2350a7b1c8"
+  }
 }
