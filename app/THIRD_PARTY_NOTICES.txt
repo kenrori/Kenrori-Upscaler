@@ -1,8 +1,13 @@
-Swin UNet Art 2x / noise0 2x, nagadomi, MIT. See WAIFU-LICENSE and models.lock.json.
-https://github.com/nagadomi/nunif
-ONNX Runtime Web 1.22.0, Microsoft, MIT. See ORT-LICENSE and ORT-ThirdPartyNotices.txt.
-https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz
-npm shasum ad9b16d535bc4f4a51e325723e0d1a7f422c39be
-art.png is the AI-generated illustration from the Kenrori UI prototype, separate from the software licenses.
-Swin UNet V3 Art 2x, nagadomi, MIT. See models.lock.json for file URLs and hashes.
-Benchmark code in bench/{runner,utils,models,seam_blending}.js from https://unlimited.waifu2x.net/js/ and helper weights from nagadomi/nunif release 0.0.0 waifu2x_onnx_models_20250502.zip. MIT, see WAIFU-LICENSE.
+Kenrori Upscaler dùng các phần mềm và model sau. Danh sách tệp, nguồn và mã SHA-256 nằm ở models.lock.json.
+
+1. Model Swin UNet Art 2x, 4x và CUNet Art 2x, tác giả nagadomi, giấy phép MIT (xem WAIFU-LICENSE).
+   https://github.com/nagadomi/nunif, bản phát hành 0.0.0, tệp waifu2x_onnx_models_20250502.zip
+2. Model Swin UNet V3 Art 2x, tác giả nagadomi, giấy phép MIT.
+   https://unlimited.waifu2x.net/models/swin_unet_v3/
+   Căn cứ giấy phép do dự án ghi nhận ở P2: https://github.com/nagadomi/waifu2x/issues/478#issuecomment-5018151008
+3. ONNX Runtime Web 1.22.0, Microsoft, giấy phép MIT (xem ORT-LICENSE và ORT-ThirdPartyNotices.txt).
+   https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz
+4. sample.webp cắt từ art.png, tranh minh họa tạo bằng AI trong bản mẫu giao diện Kenrori, không thuộc các giấy phép phần mềm ở trên.
+
+Chỉ có trong kho mã, không nằm trong bản đăng: bench/{runner,utils,models,seam_blending}.js lấy từ https://unlimited.waifu2x.net/js/
+và trọng số phụ trợ từ nagadomi/nunif, giấy phép MIT.

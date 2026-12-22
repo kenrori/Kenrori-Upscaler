@@ -1,53 +1,75 @@
-"""Restore byte-identical dependencies from the release and npm archives."""
+"""Khôi phục đúng từng byte các model và thư viện chạy AI vào app/.
+
+Gói model chính thức nặng hơn 700 MB nên chỉ tải đúng phần cần bằng HTTP Range.
+Mỗi tệp đều được đối chiếu SHA-256 trong app/models.lock.json trước khi ghi ra.
+
+Thêm --best-effort để bỏ qua model không tải được (build.py sẽ loại nó khỏi danh sách).
+"""
 from pathlib import Path
-import hashlib, json, tarfile, zipfile, subprocess
+import hashlib, io, json, subprocess, sys, tarfile, zipfile
 
-def digest(path):
-    with path.open('rb') as f:
-        return hashlib.file_digest(f, 'sha256').hexdigest()
+BLOCK = 4 << 20
 
-def fetch(url, path, expected):
-    if path.exists() and digest(path)==expected:
-        return
-    tmp=path.with_suffix('.partial')
-    subprocess.run(['curl','--fail','--location','--retry','3','--proto','=https','--output',str(tmp),url],check=True)
-    if digest(tmp)!=expected:
-        tmp.unlink()
-        raise ValueError('Checksum mismatch for '+url)
-    tmp.replace(path)
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
 
-def restore():
-    cache=Path('.cache')
-    cache.mkdir(exist_ok=True)
-    manifest=json.loads(Path('app/models.lock.json').read_text())
-    for m in manifest['models']:
-        p=Path('app')/m['file']
-        if p.exists() and digest(p)==m['sha256']:
-            continue
+def ready(path, sha):
+    return path.exists() and digest(path.read_bytes()) == sha
+
+def curl(url, *args):
+    return subprocess.run(['curl', '-sSfL', '--retry', '4', '--retry-all-errors', '--proto', '=https', *args, url], check=True, capture_output=True).stdout
+
+class Remote(io.RawIOBase):
+    """Đọc một tệp trên mạng theo từng khối, đủ cho zipfile."""
+    def __init__(self, url, size):
+        self.url, self.size, self.pos, self.blocks = url, size, 0, {}
+    def seekable(self): return True
+    def readable(self): return True
+    def tell(self): return self.pos
+    def seek(self, offset, whence=0):
+        self.pos = offset + (0, self.pos, self.size)[whence]
+        return self.pos
+    def readinto(self, buf):
+        n = min(len(buf), self.size - self.pos)
+        if n <= 0: return 0
+        k = self.pos // BLOCK
+        if k not in self.blocks:
+            a, b = k * BLOCK, min(self.size, (k + 1) * BLOCK)
+            data = curl(self.url, '-r', f'{a}-{b - 1}')
+            if len(data) != b - a: raise ValueError('Máy chủ không trả đúng đoạn dữ liệu')
+            self.blocks = {**dict(list(self.blocks.items())[-3:]), k: data}
+        part = self.blocks[k][self.pos - k * BLOCK:][:n]
+        buf[:len(part)] = part
+        self.pos += len(part)
+        return len(part)
+
+def put(path, data, sha):
+    if digest(data) != sha: raise ValueError('Sai mã kiểm tra: ' + path.name)
+    path.write_bytes(data)
+    print('OK', path.name, len(data))
+
+def restore(best_effort=False):
+    app, lock = Path('app'), json.loads(Path('app/models.lock.json').read_text(encoding='utf-8'))
+    archive = None
+    for m in lock['models']:
+        path = app / m['file']
+        if ready(path, m['sha256']): continue
         if m['sourcePath'].startswith('https://'):
-            fetch(m['sourcePath'],p,m['sha256'])
+            try:
+                put(path, curl(m['sourcePath']), m['sha256'])
+            except (subprocess.CalledProcessError, ValueError) as e:
+                if not best_effort: raise
+                print('BỎ QUA', m['file'], str(e)[:80])
         else:
-            archive=cache/'models.zip'
-            fetch(manifest['source'],archive,manifest['sourceSHA256'])
-            with zipfile.ZipFile(archive) as z:
-                data=z.read(m['sourcePath'])
-                if hashlib.sha256(data).hexdigest()!=m['sha256']:
-                    raise ValueError(m['file'])
-                p.write_bytes(data)
-    checks={p:h for h,p in (s.split(None,1) for s in Path('SHA256SUMS').read_text().splitlines())}
-    ort=cache/'ort.tgz'
-    for name,h in checks.items():
-        if not name.startswith('app/ort'):
-            continue
-        path=Path(name)
-        if path.exists() and digest(path)==h:
-            continue
-        fetch('https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz',ort,'e293551f9d36d003e293d0f2937fee7b3dfdcef76d71d1449b55e2d4157c7aea')
-        with tarfile.open(ort) as tar:
-            data=tar.extractfile('package/dist/'+path.name).read()
-            if hashlib.sha256(data).hexdigest()!=h:
-                raise ValueError(name)
-            path.write_bytes(data)
+            archive = archive or zipfile.ZipFile(Remote(lock['source'], lock['sourceBytes']))
+            put(path, archive.read(m['sourcePath']), m['sha256'])
+    rt = lock['runtimeFiles']
+    if all(ready(app / n, h) for n, h in rt.items()): return
+    data = curl(lock['runtimeSource'])
+    if digest(data) != lock['runtimeSourceSHA256']: raise ValueError('Sai mã kiểm tra: onnxruntime-web')
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        for name, sha in rt.items():
+            put(app / name, tar.extractfile('package/dist/' + name).read(), sha)
 
-if __name__=='__main__':
-    restore()
+if __name__ == '__main__':
+    restore('--best-effort' in sys.argv)
