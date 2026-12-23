@@ -1,8 +1,8 @@
 # Lộ trình
 
-## Trạng thái hiện tại: P4, nhánh `feat/p4-nhieu-anh`
+## Trạng thái hiện tại: P4, đã đăng
 
-Đọc phần này trước khi làm tiếp. Mã P4 đã viết xong và qua `qa.py`, chờ gộp vào `main`.
+Đọc phần này trước khi làm tiếp. P4 đã gộp vào `main` ngày 23/12/2026 và đang chạy trên web Kenrori.
 
 Đã xong ở P4: nhiều ảnh một lần và ZIP, thử một vùng, model cho ảnh scan và ảnh chụp, bốn mức khử nhiễu, Tự chọn theo từng ảnh, lưu JPG, bố cục điện thoại (đang chạy thì tiến độ nằm sát dưới ảnh, xong thì nút tải lên đầu bảng).
 
@@ -10,6 +10,7 @@
 
 Chưa kiểm chứng ở P4:
 
+- Toàn màn hình trên iPhone thật, mới giả lập bằng cách tắt Fullscreen API trong Chromium.
 - Điện thoại và card đồ họa thật. Mới chạy Chromium trên Linux bằng CPU (GitHub Actions có đủ 30 model, gồm V3), màn hình điện thoại là giả lập.
 - WebGPU (`qa.py --gpu`) chưa chạy lại ở P4.
 - Chế độ ảnh scan mới so trên vài ảnh scan giả lập, chưa có ảnh scan thật.
@@ -20,6 +21,7 @@ Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh gi�
 
 - `items` trong `app/ui.js` là danh sách ảnh, `cur` là ảnh đang xem. `cfg(it)` đổi thiết lập trên màn hình (kể cả Tự chọn) thành thiết lập thật của ảnh đó, `keyOf(it)` là dấu nhận biết để biết ảnh đã làm xong với thiết lập hiện tại hay chưa.
 - Ảnh đang xem giữ kết quả ngay trên khung vẽ (`held`), rời ảnh đó thì `keep()` cất thành tệp PNG để đỡ tốn bộ nhớ.
+- Khung xem: `bw`, `bh` là cỡ ảnh ở mức 100%, `mid` là điểm của ảnh đang nằm giữa khung. Toàn màn hình (`fs`) dùng Fullscreen API, máy không có như iPhone thì phủ kín trang bằng popover.
 - `run()` gom các ảnh dùng chung một AI làm liền nhau để khỏi nạp lại model.
 - `KUEngine.guess()` đoán loại ảnh và mức khử nhiễu. Mẫu ảnh đưa vào phải cắt ở tọa độ chia hết cho 8 để thấy đúng ô nén JPG.
 - `level` trong `models.lock.json` là mức khử nhiễu 0 đến 3 trên giao diện. Tranh và ảnh chụp dùng noise0 đến noise2 của waifu2x, ảnh scan dùng noise1 đến noise3.
