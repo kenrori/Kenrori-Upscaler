@@ -6,17 +6,17 @@ Mọi số ngẫu nhiên đi từ hạt giống nên chạy lại ra đúng dữ
 import glob, math
 import numpy as np, torch
 import torch.nn.functional as F
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONTS = [f for f in sorted(glob.glob('/usr/share/fonts/**/*.[to]tf', recursive=True)) if any(k in f for k in ('DejaVu', 'Liberation', 'Inter-', 'FreeS'))]
 WORDS = 'Đừng ngoảnh lại! Cậu vẫn ổn chứ? Ừ, mình ổn mà. Chạy đi! Không thể nào… HẢ?! RẦM Đợi đã Sư phụ, con về rồi! BOOM What? 123 Ầm ầm'.split()
 
-def cloud(r, n, lo, hi):
-    """Nhiễu mượt nhiều tầng, 0..1"""
+def cloud(r, n, lo, hi, keep=.55):
+    """Nhiễu nhiều tầng, 0..1. keep gần 1 thì sần như khói, giấy, vải; nhỏ thì mượt"""
     out = np.zeros((n, n), np.float32); w = 1
     for k in range(lo, hi):
         g = Image.fromarray(r.random((2 ** k + 1, 2 ** k + 1)).astype(np.float32))
-        out += w * np.asarray(g.resize((n, n), Image.BICUBIC)); w *= .55
+        out += w * np.asarray(g.resize((n, n), Image.BICUBIC)); w *= keep
     out -= out.min(); return out / (out.max() + 1e-6)
 
 def color(r):
@@ -46,9 +46,13 @@ def blob(r, n):
         for _ in range(3): Q = np.roll(P, -1, 0); P = np.stack([.75 * P + .25 * Q, .25 * P + .75 * Q], 1).reshape(-1, 2)
     return P
 
-def clean(seed, n=384):
-    r = np.random.default_rng(seed); S = 2; N = n * S
-    c1, c2 = color(r), color(r); t = cloud(r, N, 1, int(r.integers(3, 8)))[..., None]; img = c1 * (1 - t) + c2 * t
+def rough(r, n):
+    top = int(math.log2(n)) + 1; return cloud(r, n, int(r.integers(2, 5)), int(r.integers(top - 2, top + 1)), .6 + .4 * r.random())
+
+def clean(seed, n=384, raw=False, S=2):
+    """raw: trả tranh gấp đôi cỡ, chưa làm mượt răng cưa, để tự tạo cặp răng cưa và mượt. S: số điểm vẽ trên mỗi điểm ảnh"""
+    r = np.random.default_rng(seed); N = n * S
+    c1, c2 = color(r), color(r); t = (rough(r, N) if r.random() < .45 else cloud(r, N, 1, int(r.integers(3, 8))))[..., None]; t = np.clip((t - .5) * (1 + 3 * r.random() ** 2) + .5, 0, 1); img = c1 * (1 - t) + c2 * t
     lines = Image.new('L', (N, N), 0)
     for _ in range(int(r.integers(6, 34))):
         P = blob(r, N); m = Image.new('L', (N, N), 0); ImageDraw.Draw(m).polygon([tuple(p) for p in P], fill=255); M = np.asarray(m, np.float32)[..., None] / 255
@@ -57,7 +61,8 @@ def clean(seed, n=384):
         else:
             b = a * (.3 + .6 * r.random()) if r.random() < .6 else color(r)
             if k < .75: th = r.random() * 6.283; yy, xx = np.mgrid[0:N, 0:N] / N; g = np.clip((np.cos(th) * (xx - P[:, 0].mean() / N) + np.sin(th) * (yy - P[:, 1].mean() / N)) * (1 + 6 * r.random()) + .5, 0, 1)
-            else: g = cloud(r, N, 2, int(r.integers(4, 8)))
+            elif k < .88: g = cloud(r, N, 2, int(r.integers(4, 8)))
+            else: g = np.clip((rough(r, N) - .5) * (1 + 3 * r.random()) + .5, 0, 1)
             fill = a * (1 - g[..., None]) + b * g[..., None]
         img = img * (1 - M) + fill * M
         if r.random() < .7:
@@ -73,6 +78,14 @@ def clean(seed, n=384):
     for _ in range(int(r.integers(0, 5))):  # lọn tóc: nhiều nét gần song song
         P = curve(r, N); w = S * (.7 + 2.5 * r.random())
         for _ in range(int(r.integers(3, 16))): stroke(d, P + r.normal(0, N * .03, 2) + np.linspace(0, 1, 28)[:, None] * r.normal(0, N * .05, 2), w * (.6 + .8 * r.random()), 255)
+    for _ in range(int(r.integers(1, 5)) if r.random() < .55 else 0):  # gạch bóng vẽ tay, một hoặc hai chiều: là nét của tác giả, phải giữ
+        P = blob(r, N); m = Image.new('L', (N, N), 0); ImageDraw.Draw(m).polygon([tuple(p) for p in P], fill=255); t = Image.new('L', (N, N), 0); g = ImageDraw.Draw(t); c = P.mean(0); R = np.abs(P - c).max() * 1.5
+        a0, gap, w = r.random() * 3.1416, S * (3.5 + 9 * r.random() ** 1.3), S * (.7 + 1.3 * r.random())
+        for a in ((a0, a0 + 1.5708 + r.normal(0, .25)) if r.random() < .6 else (a0,)):
+            u, v = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)]); s, bend, fan = -R, r.normal(0, .06) * R, r.normal(0, .12)
+            while s < R:
+                k = np.linspace(-1, 1, 14)[:, None]; stroke(g, c + u * R * k * (1 - .25 * r.random()) + v * (s * (1 + fan * k) + bend * k * k) + r.normal(0, gap * .06, 2), w * (.75 + .5 * r.random()) * 1.3, 255); s += gap * (.8 + .4 * r.random())
+        lines.paste(255, mask=Image.fromarray(np.minimum(np.asarray(t), np.asarray(m))))
     for _ in range(int(r.integers(0, 12))): stroke(d, curve(r, N, .3), S * (.7 + 4 * r.random() ** 2), 255)
     img = img * (1 - np.asarray(lines, np.float32)[..., None] / 255 * (1 - (0 if r.random() < .8 else color(r) * .35)))
     top = Image.new('L', (N, N), 0); d = ImageDraw.Draw(top)
@@ -84,6 +97,13 @@ def clean(seed, n=384):
             t = Image.new('L', (N, N), 0); ImageDraw.Draw(t).text(p, s, font=f, fill=255); T = np.asarray(t, np.float32)[..., None] / 255; img = img * (1 - T) + inv * T; lines = Image.fromarray(np.maximum(np.asarray(lines), np.asarray(t)))
     for _ in range(int(r.integers(0, 4))):  # nét trắng: ruy băng, tia sáng
         t = Image.new('L', (N, N), 0); stroke(ImageDraw.Draw(t), curve(r, N, .4), S * (1 + 7 * r.random()), 255); T = np.asarray(t, np.float32)[..., None] / 255; img = img * (1 - T) + (1 - .1 * r.random()) * T; lines = Image.fromarray(np.maximum(np.asarray(lines), np.asarray(t)))
+    if r.random() < .4:  # tàn lửa, sao, đốm sáng nhỏ có hoặc không có quầng
+        t = Image.new('L', (N, N), 0); d = ImageDraw.Draw(t); c = np.clip(color(r) * .4 + .6, 0, 1)
+        for _ in range(int(r.integers(4, 60))): p, q = r.random(2) * N, S * (.4 + 2.4 * r.random() ** 2.5); d.ellipse((*(p - q), *(p + q)), fill=int(120 + 135 * r.random()))
+        T = np.asarray(t, np.float32) / 255
+        if r.random() < .5: T = np.maximum(T, np.clip(np.asarray(t.filter(ImageFilter.GaussianBlur(S * (2 + 5 * r.random()))), np.float32) / 255 * 3, 0, .6))
+        img = img * (1 - T[..., None]) + c * T[..., None]
+    if raw: return (np.concatenate([np.clip(img, 0, 1), np.asarray(lines, np.float32)[..., None] / 255], 2) * 255 + .5).astype(np.uint8)
     down = lambda a: a.reshape(n, S, n, S, -1).mean((1, 3))
     return (np.concatenate([down(np.clip(img, 0, 1)), down(np.asarray(lines, np.float32)[..., None] / 255)], 2) * 255 + .5).astype(np.uint8)
 
@@ -98,13 +118,17 @@ def threshold(g, h, w, U):
     if k < .16:
         m = bayer(1 + int(U() * 3)); z = 1 + int(U() ** 2 * 3); m = m.repeat_interleave(z, 0).repeat_interleave(z, 1); return m.repeat(h // m.shape[0] + 1, w // m.shape[1] + 1)[:h, :w]
     # Chấm nhỏ và cứng khó nhất: lấy mẫu thô sinh thêm vân ca-rô, nên cho gặp nhiều
-    p = 2.4 + 2.2 * U() if FINE and U() < .6 else 2.4 + 8.6 * U() ** 1.8; a = math.pi / 4 if U() < .5 else U() * math.pi; y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij')
+    p = 2.4 + 2.2 * U() if FINE and U() < .6 else 2.4 + 8.6 * U() ** 1.8; a = math.pi / 4 if U() < .5 else U() * math.pi
+    if FINE and U() < .4: # chu kỳ gần khớp lưới điểm ảnh thì ca-rô giả to và rõ nhất
+        q, a = ((2.8284, math.pi / 4), (4.2426, math.pi / 4), (3, 0), (4, 0), (5, 0))[int(U() ** 1.6 * 5)]; p = q * (1 + .16 * (U() - .5)); a += .04 * (U() - .5)
+    y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij')
     u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p, (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p
-    s = torch.cos(u) if k > .93 else (torch.cos(u) + torch.cos(v)) / 2
+    if k > .95: u = u * max(1, p / 3.6) # sọc in máy chỉ gặp loại dày; sọc thưa coi là nét vẽ
+    s = torch.cos(u) if k > .95 else (torch.cos(u) + torch.cos(v)) / 2
     q = torch.quantile(s.flatten()[::max(1, h * w // 4000)], torch.linspace(0, 1, 65)); i = torch.bucketize(s.contiguous(), q[1:-1].contiguous()); return ((i + ((s - q[i]) / (q[i + 1] - q[i] + 1e-6)).clamp(0, 1)) / 64).clamp(.004, .996)
 
 def screen(I, L, U):
-    """I: 3xHxW sạch, L: mặt nạ nét. Trả ảnh đã phủ chấm (trung bình vùng vẫn bằng I)."""
+    """I: 3xHxW sạch, L: mặt nạ nét. Trả (ảnh đã phủ chấm, có phải đen trắng không); trung bình vùng vẫn bằng I."""
     _, h, w = I.shape; soft = 60 if U() < (.7 if FINE else .5) else 3 + 9 * U()
     dot = lambda t: ((t - threshold(None, h, w, U)) * soft + .5).clamp(0, 1) * (t > .02) + 0
     k = U()
@@ -119,10 +143,10 @@ def screen(I, L, U):
     elif k < .92:   # in bốn màu: mỗi kênh một lưới
         O = torch.stack([1 - dot(1 - c) for c in I])
     else:           # đen trắng
-        g = I.mean(0); O = (1 - dot(1 - g)).expand(3, h, w); return O, g.expand(3, h, w)
+        g = I.mean(0); return (1 - dot(1 - g)).expand(3, h, w), True
     if U() < .6: M = (L * 1.5).clamp(0, 1); O = O * (1 - M) + I * M     # nét vẽ đè lên trên chấm
     if U() < .45:   # chỉ một phần tranh có chấm
         z = F.interpolate(torch.rand(1, 1, 4, 4, generator=GEN), (h, w), mode='bicubic')[0, 0]; M = (z > .35 + .3 * U()).float(); O = O * M + I * (1 - M)
-    return O, I
+    return O, False
 
 GEN, FINE = torch.Generator(), False
