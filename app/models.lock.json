@@ -1,5 +1,5 @@
 {
-  "version": "P4",
+  "version": "P5",
   "models": [
     {
       "id": "v3-2x",
@@ -750,6 +750,31 @@
       "status": "test-approved",
       "style": "photo",
       "level": 3
+    },
+    {
+      "id": "dots",
+      "file": "dots.onnx",
+      "label": "Kenrori Dots",
+      "quality": "best",
+      "scale": 1,
+      "noise": "off",
+      "tile": [
+        160,
+        288
+      ],
+      "pad": 24,
+      "bytes": 7200038,
+      "sha256": "3780e3062806e4054b56dc044e6933196ad823816dfc58df6d68c2e995dc86ba",
+      "sourcePath": "train/dots.py",
+      "owner": "Kenrori",
+      "license": "Tự huấn luyện trong kho này",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1",
+      "changes": "none",
+      "status": "test-approved",
+      "style": "dots",
+      "level": 0
     }
   ],
   "runtime": {
