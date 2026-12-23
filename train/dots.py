@@ -43,8 +43,9 @@ def batch(pool, r, n, size):
     return torch.stack(X), torch.stack(Y)
 
 def loss_fn(p, y):
-    d = p - y; low = F.avg_pool2d(d, 4); wide = F.avg_pool2d(d, 12)
-    return (d * d + 1e-6).sqrt().mean() + .5 * low.abs().mean() + wide.abs().mean() + .5 * ((d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean())
+    # beat: chênh sáng giữa hai chỗ cách nhau 12 điểm ảnh, bắt vân ca-rô rộng sinh ra khi lưới chấm gần khớp lưới điểm ảnh
+    d = p - y; low = F.avg_pool2d(d, 4); wide = F.avg_pool2d(d, 12); b = F.avg_pool2d(d, 8, 4); beat = (b[..., 3:] - b[..., :-3]).abs().mean() + (b[..., 3:, :] - b[..., :-3, :]).abs().mean()
+    return (d * d + 1e-6).sqrt().mean() + .5 * low.abs().mean() + wide.abs().mean() + beat + .5 * ((d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean())
 
 def main():
     art = sys.argv.index('--anh') if '--anh' in sys.argv else 0; art = art and [sys.argv.pop(art), sys.argv.pop(art)][1]

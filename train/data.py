@@ -80,9 +80,9 @@ def clean(seed, n=384, raw=False, S=2):
     for _ in range(int(r.integers(0, 5))):  # lọn tóc: nhiều nét gần song song
         P = curve(r, N); w = S * (.7 + 2.5 * r.random())
         for _ in range(int(r.integers(3, 16))): stroke(d, P + r.normal(0, N * .03, 2) + np.linspace(0, 1, 28)[:, None] * r.normal(0, N * .05, 2), w * (.6 + .8 * r.random()), 255)
-    for _ in range(int(r.integers(1, 5)) if r.random() < .55 else 0):  # gạch bóng vẽ tay, một hoặc hai chiều: là nét của tác giả, phải giữ
+    for _ in range(int(r.integers(1, 5)) if r.random() < .7 else 0):  # gạch bóng vẽ tay, một hoặc hai chiều: là nét của tác giả, phải giữ
         P = blob(r, N); m = Image.new('L', (N, N), 0); ImageDraw.Draw(m).polygon([tuple(p) for p in P], fill=255); t = Image.new('L', (N, N), 0); g = ImageDraw.Draw(t); c = P.mean(0); R = np.abs(P - c).max() * 1.5
-        a0, gap, w = r.random() * 3.1416, S * (4.6 + 9 * r.random() ** 1.3), S * (.7 + 1.3 * r.random())
+        a0, gap, w = r.random() * 3.1416, S * (3.9 + 9.5 * r.random() ** 1.5), S * (.7 + 1.3 * r.random())
         for a in ((a0, a0 + 1.5708 + r.normal(0, .25)) if r.random() < .6 else (a0,)):
             u, v = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)]); s, bend, fan = -R, r.normal(0, .06) * R, r.normal(0, .12)
             while s < R:
@@ -142,7 +142,7 @@ def threshold(g, h, w, U):
         m = bayer(1 + int(U() * 3)); z = 1 + int(U() ** 2 * 3); m = m.repeat_interleave(z, 0).repeat_interleave(z, 1); return m.repeat(h // m.shape[0] + 1, w // m.shape[1] + 1)[:h, :w]
     # Chấm nhỏ và cứng khó nhất: lấy mẫu thô sinh thêm vân ca-rô, nên cho gặp nhiều
     p = 2.4 + 2.2 * U() if FINE and U() < .6 else 2.4 + 8.6 * U() ** 1.8; a = math.pi / 4 if U() < .5 else U() * math.pi
-    if FINE and U() < .4: # chu kỳ gần khớp lưới điểm ảnh thì ca-rô giả to và rõ nhất
+    if FINE and U() < .5: # chu kỳ gần khớp lưới điểm ảnh thì ca-rô giả to và rõ nhất
         q, a = ((2.8284, math.pi / 4), (4.2426, math.pi / 4), (3, 0), (4, 0), (5, 0))[int(U() ** 1.6 * 5)]; p = q * (1 + .16 * (U() - .5)); a += .04 * (U() - .5)
     y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij')
     u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p, (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p
@@ -167,6 +167,7 @@ def screen(I, L, U):
         O = torch.stack([1 - dot(1 - c) for c in I])
     else:           # đen trắng
         g = I.mean(0); return (1 - dot(1 - g)).expand(3, h, w), True
+    if U() < .2: O = I + (O - I) * (.2 + .6 * U())   # chấm nhạt, gần tiệp màu nền
     if U() < .6: M = (L * 1.5).clamp(0, 1); O = O * (1 - M) + I * M     # nét vẽ đè lên trên chấm
     if U() < .45:   # chỉ một phần tranh có chấm
         z = F.interpolate(torch.rand(1, 1, 4, 4, generator=GEN), (h, w), mode='bicubic')[0, 0]; M = (z > .35 + .3 * U()).float(); O = O * M + I * (1 - M)
