@@ -7,6 +7,7 @@
   const CACHE = 'kenrori-upscaler-v1', OVER = 8 // số điểm ảnh đầu vào hai ô liền nhau dùng chung
   const hex = b => Array.from(new Uint8Array(b), v => v.toString(16).padStart(2, '0')).join('')
   const bound = (x, n) => x < 0 ? 0 : x >= n ? n - 1 : x
+  const mirror = (x, n) => bound(x < 0 ? -x : x >= n ? 2 * n - 2 - x : x, n) // lưới chấm phải nối tiếp qua mép ảnh, lặp lại điểm ở mép thì AI tưởng là nét
   class Cancelled extends Error { constructor() { super('Đã hủy'); this.name = 'Cancelled' } }
 
   const device = () => {
@@ -143,7 +144,7 @@
     }
 
     async function attempt(img, m, T, gpu, count, J, opt) {
-      const { width: w, height: h, data: src } = img, s = m.scale, keep = m.style === 'dots', core = T - 2 * m.pad, step = core - OVER, side = core * s, feather = OVER * s
+      const { width: w, height: h, data: src } = img, s = m.scale, keep = m.style === 'dots', edge = keep ? mirror : bound, core = T - 2 * m.pad, step = core - OVER, side = core * s, feather = OVER * s
       const nx = Math.max(1, Math.ceil((w - OVER) / step)), ny = Math.max(1, Math.ceil((h - OVER) / step))
       opt.onStage?.('load', gpu)
       const P = await getPool(m, gpu, count, (a, b) => opt.onLoad?.(a, b), J.signal); if (J.signal.aborted) throw new Cancelled()
@@ -151,8 +152,8 @@
       const rgb = clear ? bleed(img) : src, out = new ImageData(w * s, h * s), O = out.data, W = w * s
       const at = (tx, ty) => [tx * step - m.pad, ty * step - m.pad]
       // Ô trơn một màu thì tô luôn, không cần gọi AI
-      const flat = (arr, tx, ty, chans) => { const [x0, y0] = at(tx, ty); let ref = -1; for (let j = 0; j < T; j++) { const r = bound(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + bound(x0 + i, w)); let v = 0; for (const c of chans) v = v * 256 + arr[k + c]; if (ref < 0) ref = v; else if (v !== ref) return -1 } } return ref }
-      const cut = (arr, tx, ty, gray) => { const [x0, y0] = at(tx, ty), A = T * T, d = new Float32Array(3 * A); for (let j = 0; j < T; j++) { const r = bound(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + bound(x0 + i, w)), o = j * T + i; if (gray) d[o] = d[A + o] = d[2 * A + o] = arr[k + 3] / 255; else { d[o] = arr[k] / 255; d[A + o] = arr[k + 1] / 255; d[2 * A + o] = arr[k + 2] / 255 } } } return d }
+      const flat = (arr, tx, ty, chans) => { const [x0, y0] = at(tx, ty); let ref = -1; for (let j = 0; j < T; j++) { const r = edge(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + edge(x0 + i, w)); let v = 0; for (const c of chans) v = v * 256 + arr[k + c]; if (ref < 0) ref = v; else if (v !== ref) return -1 } } return ref }
+      const cut = (arr, tx, ty, gray) => { const [x0, y0] = at(tx, ty), A = T * T, d = new Float32Array(3 * A); for (let j = 0; j < T; j++) { const r = edge(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + edge(x0 + i, w)), o = j * T + i; if (gray) d[o] = d[A + o] = d[2 * A + o] = arr[k + 3] / 255; else { d[o] = arr[k] / 255; d[A + o] = arr[k + 1] / 255; d[2 * A + o] = arr[k + 2] / 255 } } } return d }
       const paint = (tx, ty, R) => {
         const X = tx * step * s, Y = ty * step * s, ew = Math.min(side, W - X), eh = Math.min(side, h * s - Y)
         for (let j = 0; j < eh; j++) {

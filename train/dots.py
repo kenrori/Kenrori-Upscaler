@@ -1,5 +1,5 @@
 """Huấn luyện AI xóa chấm: python train/dots.py <thư mục làm việc> [giây] [số tranh]. Chạy bằng CPU được.
-Có sẵn start.pt trong thư mục làm việc thì học tiếp từ đó."""
+Có sẵn start.pt trong thư mục làm việc thì học tiếp từ đó. Thêm --fine để luyện kỹ chấm nhỏ bằng mảng ảnh lớn hơn."""
 import math, os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -43,6 +43,7 @@ def loss_fn(p, y):
     return (d * d + 1e-6).sqrt().mean() + .5 * low.abs().mean() + .5 * ((d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean())
 
 def main():
+    data.FINE = '--fine' in sys.argv and not sys.argv.remove('--fine'); n, size, lr, seed = (6, 192, 5e-4, 3) if data.FINE else (12, 128, 1e-3, 2)
     work, secs, count = Path(sys.argv[1]), float(sys.argv[2]) if len(sys.argv) > 2 else 3000, int(sys.argv[3]) if len(sys.argv) > 3 else 1600
     work.mkdir(exist_ok=True); f = work / f'tranh{count}.npy'
     if not f.exists():
@@ -53,8 +54,8 @@ def main():
     print('tham số', sum(p.numel() for p in net.parameters()), flush=True); ema = {k: v.clone() for k, v in net.state_dict().items()}
     t0 = time.time(); i = 0; avg = 0; from concurrent.futures import ThreadPoolExecutor
     while (u := (time.time() - t0) / secs) < 1:
-        for g in opt.param_groups: g['lr'] = 1e-3 * min(1, (i + 1) / 200) * (.02 + .98 * (.5 + .5 * math.cos(math.pi * u)))
-        x, y = batch(pool, np.random.default_rng(2 * 10 ** 6 + i), 12, 128); l = loss_fn(net(x.to(memory_format=torch.channels_last)), y); opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 1.); opt.step(); i += 1; avg += l.item()
+        for g in opt.param_groups: g['lr'] = lr * min(1, (i + 1) / 200) * (.02 + .98 * (.5 + .5 * math.cos(math.pi * u)))
+        x, y = batch(pool, np.random.default_rng(seed * 10 ** 6 + i), n, size); l = loss_fn(net(x.to(memory_format=torch.channels_last)), y); opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 1.); opt.step(); i += 1; avg += l.item()
         b = min(.998, i / (i + 20))
         for k, v in net.state_dict().items(): ema[k].lerp_(v, 1 - b)
         if i % 200 == 0: print(i, round(avg / 200, 5), int(time.time() - t0), 's', flush=True); avg = 0; torch.save(ema, work / 'dots.pt')

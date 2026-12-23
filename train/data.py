@@ -97,14 +97,15 @@ def threshold(g, h, w, U):
     k = U()
     if k < .16:
         m = bayer(1 + int(U() * 3)); z = 1 + int(U() ** 2 * 3); m = m.repeat_interleave(z, 0).repeat_interleave(z, 1); return m.repeat(h // m.shape[0] + 1, w // m.shape[1] + 1)[:h, :w]
-    p = 2.4 + 8.6 * U() ** 1.8; a = math.pi / 4 if U() < .5 else U() * math.pi; y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij')
+    # Chấm nhỏ và cứng khó nhất: lấy mẫu thô sinh thêm vân ca-rô, nên cho gặp nhiều
+    p = 2.4 + 2.2 * U() if FINE and U() < .6 else 2.4 + 8.6 * U() ** 1.8; a = math.pi / 4 if U() < .5 else U() * math.pi; y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij')
     u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p, (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p
     s = torch.cos(u) if k > .93 else (torch.cos(u) + torch.cos(v)) / 2
     q = torch.quantile(s.flatten()[::max(1, h * w // 4000)], torch.linspace(0, 1, 65)); i = torch.bucketize(s.contiguous(), q[1:-1].contiguous()); return ((i + ((s - q[i]) / (q[i + 1] - q[i] + 1e-6)).clamp(0, 1)) / 64).clamp(.004, .996)
 
 def screen(I, L, U):
     """I: 3xHxW sạch, L: mặt nạ nét. Trả ảnh đã phủ chấm (trung bình vùng vẫn bằng I)."""
-    _, h, w = I.shape; soft = 60 if U() < .5 else 3 + 9 * U()
+    _, h, w = I.shape; soft = 60 if U() < (.7 if FINE else .5) else 3 + 9 * U()
     dot = lambda t: ((t - threshold(None, h, w, U)) * soft + .5).clamp(0, 1) * (t > .02) + 0
     k = U()
     if k < .6:      # chấm mực đen phủ trên màu, kiểu tô màu lên manga
@@ -124,4 +125,4 @@ def screen(I, L, U):
         z = F.interpolate(torch.rand(1, 1, 4, 4, generator=GEN), (h, w), mode='bicubic')[0, 0]; M = (z > .35 + .3 * U()).float(); O = O * M + I * (1 - M)
     return O, I
 
-GEN = torch.Generator()
+GEN, FINE = torch.Generator(), False
