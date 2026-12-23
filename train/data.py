@@ -64,6 +64,11 @@ def clean(seed, n=384):
             w = max(2, int(S * (.8 + 3.2 * r.random() ** 2))); Q = [tuple(p) for p in np.concatenate([P, P[:2]])]
             lines.paste(0, mask=m); ImageDraw.Draw(lines).line(Q, fill=255, width=w, joint='curve')
         else: lines.paste(0, mask=m)
+    for _ in range(int(r.integers(0, 6))):  # mái tóc, vải: nhiều sợi màu gần nhau, sáng tối xen kẽ
+        P = curve(r, N, 1); w = S * (.8 + 6 * r.random() ** 1.5); a = color(r); wide = N * (.02 + .12 * r.random())
+        ov = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)); d = ImageDraw.Draw(ov)
+        for _ in range(int(r.integers(6, 45))): stroke(d, P + r.normal(0, wide, 2) + np.linspace(0, 1, 28)[:, None] * r.normal(0, wide, 2), w * (.3 + 1.2 * r.random()), tuple(int(v) for v in np.clip(a * (.45 + .8 * r.random()) + (.25 * r.random() if r.random() < .3 else 0), 0, 1) * 255))
+        img = np.asarray(ov, np.float32) / 255
     d = ImageDraw.Draw(lines)
     for _ in range(int(r.integers(0, 5))):  # lọn tóc: nhiều nét gần song song
         P = curve(r, N); w = S * (.7 + 2.5 * r.random())
