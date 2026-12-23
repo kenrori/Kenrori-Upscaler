@@ -4,8 +4,10 @@ clean() vẽ một tranh sạch kèm mặt nạ nét; screen() phủ lưới ch�
 Mọi số ngẫu nhiên đi từ hạt giống nên chạy lại ra đúng dữ liệu cũ.
 """
 import glob, math
+from pathlib import Path
 import numpy as np, torch
 import torch.nn.functional as F
+from torchvision.io import decode_jpeg, encode_jpeg
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONTS = [f for f in sorted(glob.glob('/usr/share/fonts/**/*.[to]tf', recursive=True)) if any(k in f for k in ('DejaVu', 'Liberation', 'Inter-', 'FreeS'))]
@@ -107,6 +109,21 @@ def clean(seed, n=384, raw=False, S=2):
     down = lambda a: a.reshape(n, S, n, S, -1).mean((1, 3))
     return (np.concatenate([down(np.clip(img, 0, 1)), down(np.asarray(lines, np.float32)[..., None] / 255)], 2) * 255 + .5).astype(np.uint8)
 
+def real(folder, side, count, seed=1):
+    """Cắt mảng vuông từ tranh thật trong thư mục, bỏ mảng gần như trắng trơn. Kênh thứ tư là nét mực: chỗ tối hẳn hơn xung quanh."""
+    files = sorted(p for p in Path(folder).rglob('*') if p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') and '.git' not in p.parts); r = np.random.default_rng(seed); out, ims = [], []
+    for p in files:
+        im = Image.open(p).convert('RGBA'); w = Image.new('RGBA', im.size, 'white'); w.alpha_composite(im); im = w.convert('RGB')
+        if min(im.size) >= side: ims.append(im)
+    if not ims: raise SystemExit(f'Không có tranh nào đủ {side} px trong {folder}')
+    for t in range(count * 20):
+        if len(out) == count: break
+        im = ims[t % len(ims)]; k = max(side / min(im.size), .7 + .3 * r.random()); im = im.resize((max(side, round(im.width * k)), max(side, round(im.height * k))), Image.LANCZOS) if k < .98 else im
+        x, y = int(r.integers(im.width - side + 1)), int(r.integers(im.height - side + 1)); im = im.crop((x, y, x + side, y + side)); a = np.asarray(im); g = a.mean(2)
+        if (g > 250).mean() > .3 or g.std() < 8: continue
+        b = np.asarray(im.convert('L').filter(ImageFilter.GaussianBlur(6)), np.float32); L = np.clip((b - g - 14) * 5, 0, 255) * (g < 130); out.append(np.concatenate([a, L.astype(np.uint8)[..., None]], 2))
+    return out
+
 def bayer(k):
     m = np.zeros((1, 1))
     for _ in range(k): m = np.block([[4 * m, 4 * m + 2], [4 * m + 3, 4 * m + 1]])
@@ -148,5 +165,30 @@ def screen(I, L, U):
     if U() < .45:   # chỉ một phần tranh có chấm
         z = F.interpolate(torch.rand(1, 1, 4, 4, generator=GEN), (h, w), mode='bicubic')[0, 0]; M = (z > .35 + .3 * U()).float(); O = O * M + I * (1 - M)
     return O, False
+
+def blur(x, s):
+    k = max(1, math.ceil(3 * s)); g = torch.exp(-torch.arange(-k, k + 1) ** 2 / (2 * s * s)); g = g / g.sum(); x = F.pad(x[None], (k,) * 4, mode='reflect')
+    return F.conv2d(F.conv2d(x, g.view(1, 1, 1, -1).expand(3, 1, 1, -1), groups=3), g.view(1, 1, -1, 1).expand(3, 1, -1, 1), groups=3)[0]
+
+def jpeg(x, q): return decode_jpeg(encode_jpeg((x.clamp(0, 1) * 255 + .5).byte().contiguous(), int(q))).float() / 255
+
+def spoil(hi, line, s, U):
+    """Làm hỏng ảnh to như ngoài đời để tạo đầu vào nhỏ hơn s lần. Trả (đầu vào, ảnh nhỏ sạch, ảnh to đích)."""
+    h = hi.shape[-1] // s; lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
+    if k < .3: y, x = int(U() * s), int(U() * s); O = src[:, y::s, x::s]                                    # răng cưa
+    elif k < .55: O = F.avg_pool2d(src, s)
+    else: O = F.interpolate(src[None], (h, h), mode='bicubic' if k < .85 else 'bilinear', antialias=True)[0].clamp(0, 1)
+    if U() < .25: return (O * 255).round() / 255, lo, hi                                                     # ảnh vốn sạch thì đừng phá
+    if U() < .5:
+        O, gray = screen(O, L[0], U)
+        if gray: hi, lo = hi.mean(0).expand_as(hi), lo.mean(0).expand_as(lo)
+    if U() < .2: O = blur(O, .3 + .7 * U())
+    if U() < .15: O = (O + (.4 + 1.2 * U()) * (O - blur(O, .8 + U()))).clamp(0, 1)                           # làm nét quá tay, sinh viền trắng
+    if U() < .2: O = O + torch.randn(3 if U() < .5 else 1, h, h, generator=GEN) * (.008 + .05 * U() ** 2)    # hạt nhiễu màu hoặc xám
+    if U() < .05: n = 3 + int(U() * 12); O = ((O.clamp(0, 1) * n + bayer(2).repeat(h // 4 + 1, h // 4 + 1)[:h, :h]).floor() / n)   # ảnh ít màu kiểu GIF
+    if U() < .5:
+        O = jpeg(O, 35 + 63 * U() ** .7)
+        if U() < .3: d = int(U() * 7) + 1; O = jpeg(O.roll((d, d), (1, 2)), 50 + 45 * U()).roll((-d, -d), (1, 2))   # nén hai lần, lệch ô
+    return (O.clamp(0, 1) * 255).round() / 255, lo, hi
 
 GEN, FINE = torch.Generator(), False

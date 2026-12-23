@@ -39,14 +39,16 @@ Khi đổi model hoặc cách ghép ô, chạy thêm `python prepare.py`, `pytho
 
 ## Huấn luyện AI xóa lưới chấm
 
-Cần PyTorch, torchvision, onnx và Pillow. Dữ liệu do `train/data.py` tự vẽ (hình khối, nét, chữ) nên không dùng ảnh của ai. Chạy được bằng CPU.
+Cần PyTorch, torchvision, onnx và Pillow. Tranh học do `train/data.py` tự vẽ. Thêm `--anh <thư mục>` để học cả tranh thật mà bạn có quyền dùng. Bản phát hành hiện tại (`app/dots.onnx`) chỉ học tranh tự vẽ, bằng một phiên bản dữ liệu cũ hơn mã ở đây. Chạy được bằng CPU.
 
-```sh
-python train/dots.py work 3300 2000          # học, trọng số ở work/dots.pt
-cp work/dots.pt work/start.pt
-python train/dots.py work 2700 2000 --fine   # luyện kỹ chấm nhỏ
+```bash
+python train/dots.py work 3300 900                      # học, trọng số ở work/dots.pt
+cp work/dots.pt work/start.pt                           # học tiếp từ trọng số này
+python train/dots.py work 5400 1000 --fine --anh tranh  # luyện kỹ chấm nhỏ và học thêm tranh thật
 python train/export.py work/dots.pt app/dots.onnx
 ```
+
+`train/merge.py` là bản thử nghiệm, chưa có trong web: một AI vừa xóa chấm vừa phóng 4 lần, khởi đầu từ Real-ESRGAN anime (BSD-3-Clause). Nên học bằng card đồ họa, mở `train/colab.ipynb` trên Google Colab. `train/exam.py` chấm điểm với waifu2x và Real-ESRGAN trên tranh chưa từng học.
 
 Xuất xong phải ghi lại kích thước và SHA-256 của `dots.onnx` trong `app/models.lock.json`.
 

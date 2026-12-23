@@ -1,5 +1,6 @@
 """Huấn luyện AI xóa chấm: python train/dots.py <thư mục làm việc> [giây] [số tranh]. Chạy bằng CPU được.
-Có sẵn start.pt trong thư mục làm việc thì học tiếp từ đó. Thêm --fine để luyện kỹ chấm nhỏ bằng mảng ảnh lớn hơn."""
+Có sẵn start.pt trong thư mục làm việc thì học tiếp từ đó. Thêm --fine để luyện kỹ chấm nhỏ bằng mảng ảnh lớn hơn,
+--anh <thư mục> để học thêm từ tranh thật mà bạn có quyền dùng."""
 import math, os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -46,12 +47,15 @@ def loss_fn(p, y):
     return (d * d + 1e-6).sqrt().mean() + .5 * low.abs().mean() + wide.abs().mean() + .5 * ((d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean())
 
 def main():
+    art = sys.argv.index('--anh') if '--anh' in sys.argv else 0; art = art and [sys.argv.pop(art), sys.argv.pop(art)][1]
     data.FINE = '--fine' in sys.argv and not sys.argv.remove('--fine'); n, size, lr, seed = (6, 192, 5e-4, 5) if data.FINE else (12, 128, 1e-3, 4)
     work, secs, count = Path(sys.argv[1]), float(sys.argv[2]) if len(sys.argv) > 2 else 3000, int(sys.argv[3]) if len(sys.argv) > 3 else 900
     work.mkdir(exist_ok=True); f = work / f'tranh2x{count}.npy'
     if not f.exists():
         with ProcessPoolExecutor() as ex: np.save(f, np.stack(list(ex.map(make, range(count), chunksize=4))))
-    pool = np.load(f, mmap_mode='r'); torch.manual_seed(1); net = Dots()
+    pool = np.load(f, mmap_mode='r')
+    if art: R = data.real(art, 768, 240); pool = [*pool, *(R * math.ceil(len(pool) * .8 / len(R)))]; print('mảng tranh thật', len(R), flush=True)  # khoảng 45% số mảng
+    torch.manual_seed(1); net = Dots()
     if (work / 'start.pt').exists(): net.load_state_dict(torch.load(work / 'start.pt', weights_only=True))
     net = net.to(memory_format=torch.channels_last); opt = torch.optim.AdamW(net.parameters(), 1e-3, betas=(.9, .98), weight_decay=1e-4)
     print('tham số', sum(p.numel() for p in net.parameters()), flush=True); ema = {k: v.clone() for k, v in net.state_dict().items()}

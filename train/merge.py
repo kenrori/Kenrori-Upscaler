@@ -7,12 +7,10 @@ Có card đồ họa NVIDIA thì tự dùng. merge.pt được ghi đều đặn
 
 Ba nguồn dạy: bản gốc sắc nét của tranh tự vẽ, màu của ảnh gốc, và Real-ESRGAN nhìn ảnh SẠCH (AI này phải nhìn ảnh có chấm).
 """
-import math, sys, time
+import math, os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
-from PIL import Image
-from torchvision.io import decode_jpeg, encode_jpeg
 sys.path.insert(0, str(Path(__file__).parent))
 import data
 from dots import Dots
@@ -41,22 +39,21 @@ class Merge(nn.Module):
     def forward(s, x): y = s.dots(x); return s.up(y), y
 
 def make(seed): a = data.clean(seed, 160, raw=True, S=8); return ((a.reshape(640, 2, 640, 2, 4).astype(np.uint16).sum((1, 3)) + 2) // 4).astype(np.uint8)
-def photo(path):
-    im = Image.open(path).convert('RGB'); k = max(1, 640 / min(im.size)); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS) if k > 1 else im
-    x, y = (im.width - 640) // 2, (im.height - 640) // 2; a = np.asarray(im.crop((x, y, x + 640, y + 640))); return np.concatenate([a, np.zeros_like(a[..., :1])], 2)
 
 def batch(pool, r, n, size):
-    data.GEN.manual_seed(int(r.integers(2 ** 31))); U = r.random; X, C, Y = [], [], []
+    data.GEN.manual_seed(int(r.integers(2 ** 31))); out = []
     for _ in range(n):
-        a = pool[int(r.integers(len(pool)))]; z = 4 * size; y, x = r.integers(0, (a.shape[0] - z) // 4 + 1, 2) * 4; a = np.rot90(a[y:y + z, x:x + z], int(r.integers(4)))
-        if U() < .5: a = a[:, ::-1]
-        t = torch.from_numpy(a.copy()).permute(2, 0, 1).float() / 255; t = torch.cat([t[:3][torch.from_numpy(r.permutation(3))], t[3:]]); fine = F.avg_pool2d(t, 4); q = [int(U() * 4) for _ in 'ab']
-        src = t[:, q[0]::4, q[1]::4] if U() < .3 else fine; O, gray = (src[:3], False) if U() < .35 else data.screen(src[:3], src[3], U)
-        hi, lo = t[:3], fine[:3]
-        if gray: hi, lo = hi.mean(0).expand_as(hi), lo.mean(0).expand_as(lo)
-        if U() < .4: O = decode_jpeg(encode_jpeg((O.clamp(0, 1) * 255 + .5).byte().contiguous(), int(r.integers(55, 98)))).float() / 255
-        X.append((O.clamp(0, 1) * 255).round() / 255); C.append(lo); Y.append(hi)
-    return torch.stack(X), torch.stack(C), torch.stack(Y)
+        a = pool[int(r.integers(len(pool)))]; z = 4 * size; y, x = r.integers(0, a.shape[0] - z + 1, 2); a = np.rot90(a[y:y + z, x:x + z], int(r.integers(4)))
+        if r.random() < .5: a = a[:, ::-1]
+        t = torch.from_numpy(a.copy()).permute(2, 0, 1).float() / 255; out.append(data.spoil(t[:3][torch.from_numpy(r.permutation(3))] if r.random() < .6 else t[:3], t[3:], 4, r.random))
+    return tuple(torch.stack(v) for v in zip(*out))
+
+class Stream(torch.utils.data.IterableDataset):
+    """Tạo bài học song song trên nhiều nhân CPU để card đồ họa khỏi chờ"""
+    def __init__(s, pool, at, n, size): s.v = pool, at, n, size
+    def __iter__(s):
+        pool, at, n, size = s.v; w = torch.utils.data.get_worker_info(); k, m = (w.id, w.num_workers) if w else (0, 1); torch.set_num_threads(1) if w else None; i = at + k
+        while True: yield batch(pool, np.random.default_rng(7 * 10 ** 6 + i), n, size); i += m
 
 edge = lambda d: (d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean()
 def loss_fn(p, mid, lo, hi, teach):
@@ -72,17 +69,18 @@ def main():
     if not f.exists():
         with ProcessPoolExecutor() as ex: np.save(f, np.stack(list(ex.map(make, range(5 * 10 ** 6, 5 * 10 ** 6 + count), chunksize=4))))
     pool = np.load(f, mmap_mode='r')
-    if extra: pool = [*pool, *(photo(p) for p in sorted(Path(extra).rglob('*')) if p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'))]
+    if extra: R = data.real(extra, 640, 240); pool = [*pool, *(R * math.ceil(len(pool) / len(R)))]  # nửa tranh vẽ, nửa tranh thật
     get = lambda p: torch.load(work / p, map_location='cpu', weights_only=True); esr = get('RealESRGAN_x4plus_anime_6B.pth')['params_ema']; net, teacher = Merge(), Up(); teacher.load_state_dict(esr); at = 0
     if (work / 'merge.pt').exists(): st = get('merge.pt'); net.load_state_dict(st['net']); at = st['step']; print('học tiếp từ bước', at)
     else: net.dots.load_state_dict(get('dots.pt')); net.up.load_state_dict(esr)
     net, teacher = net.to(dev, memory_format=torch.channels_last), teacher.to(dev, memory_format=torch.channels_last).eval().requires_grad_(False)
     opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}; amp = lambda: torch.autocast(dev, torch.bfloat16, enabled=dev == 'cuda')
     print(dev, 'tham số', sum(p.numel() for p in net.parameters()), flush=True); t0 = time.time(); i = 0; avg = 0.
+    feed = iter(torch.utils.data.DataLoader(Stream(pool, at, n, size), None, num_workers=(os.cpu_count() or 2) if dev == 'cuda' else 0, pin_memory=dev == 'cuda'))
     def save(): torch.save({'net': ema, 'step': at + i}, work / 'merge.tmp'); (work / 'merge.tmp').replace(work / 'merge.pt')
     while (u := (time.time() - t0) / secs) < 1:
         for g in opt.param_groups: g['lr'] = lr * min(1, (i + 1) / 100) * (.05 + .95 * (.5 + .5 * math.cos(math.pi * u)))
-        x, lo, hi = (v.to(dev, memory_format=torch.channels_last) for v in batch(pool, np.random.default_rng(7 * 10 ** 6 + at + i), n, size))
+        x, lo, hi = (v.to(dev, memory_format=torch.channels_last, non_blocking=True) for v in next(feed))
         with amp():
             with torch.no_grad(): teach = teacher(lo)
             p, mid = net(x)
