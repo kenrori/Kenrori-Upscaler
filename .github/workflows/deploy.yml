@@ -22,7 +22,7 @@ jobs:
           path: |
             app/*.onnx
             app/ort*
-          key: p3-${{ hashFiles('app/models.lock.json') }}
+          key: p4-${{ hashFiles('app/models.lock.json') }}
       - run: python restore.py --best-effort
       - run: python build.py
       - run: python -m pip install -r requirements.txt
