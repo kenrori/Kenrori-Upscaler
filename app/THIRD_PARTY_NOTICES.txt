@@ -9,5 +9,7 @@ Kenrori Upscaler dùng các phần mềm và model sau. Danh sách tệp, nguồ
    https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz
 4. sample.webp cắt từ art.png, tranh minh họa tạo bằng AI trong bản mẫu giao diện Kenrori, không thuộc các giấy phép phần mềm ở trên.
 
+5. dots.onnx (AI xóa lưới chấm) do dự án Kenrori tự huấn luyện bằng dữ liệu tự sinh, mã ở thư mục train/. Không lấy trọng số hay ảnh của bên thứ ba.
+
 Chỉ có trong kho mã, không nằm trong bản đăng: bench/{runner,utils,models,seam_blending}.js lấy từ https://unlimited.waifu2x.net/js/
 và trọng số phụ trợ từ nagadomi/nunif, giấy phép MIT.

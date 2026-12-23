@@ -1,6 +1,6 @@
 # Kenrori Upscaler
 
-Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong trình duyệt. Miễn phí, ảnh không rời khỏi máy. Bản P4, dùng chung cho trang riêng và mục Bộ công cụ trên web Kenrori.
+Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong trình duyệt. Miễn phí, ảnh không rời khỏi máy. Bản P5, dùng chung cho trang riêng và mục Bộ công cụ trên web Kenrori.
 
 ## Làm được gì
 
@@ -8,6 +8,7 @@ Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong 
 - Làm nhiều ảnh một lần (máy tính tối đa 60, điện thoại 20). Ảnh lỗi không làm hỏng cả lô, dừng giữa chừng vẫn giữ phần đã xong, tải tất cả bằng một tệp ZIP.
 - Thử một vùng trước khi chạy cả ảnh, so được hai lần thử với nhau.
 - Bốn loại: tranh và anime, manga và chữ, ảnh scan, ảnh chụp. Bốn mức khử nhiễu. Chế độ Tự chọn đọc chất lượng JPG để đặt mức khử nhiễu và nhận ra trang manga đen trắng. Ảnh scan và ảnh chụp phải chọn tay.
+- Xóa lưới chấm (halftone, dither) trước khi phóng, bằng AI tự huấn luyện. Tự chọn chỉ bật khi ảnh màu có lưới chấm đều; manga đen trắng giữ nguyên chấm trừ khi bạn chọn Xóa chấm.
 - Lưu thành PNG, WebP hoặc JPG.
 - Chạy nhiều luồng CPU cùng lúc (máy tính tối đa 4, điện thoại tối đa 2). Có WebGPU thì thử trước, lỗi thì tự chuyển sang CPU.
 - Giữ nền trong suốt, không kéo viền đen vào mép.
@@ -36,6 +37,19 @@ python qa.py                      # thêm --gpu để thử WebGPU giả lập, 
 
 Khi đổi model hoặc cách ghép ô, chạy thêm `python prepare.py`, `python ref.py`, `python matrix.py` rồi `bash metrics.sh > results/psnr.txt` để đối chiếu với waifu2x. Bộ mẫu trong `results/` rất nhỏ (hai nguồn ảnh, ba tình huống), không đủ để kết luận bên nào đẹp hơn.
 
+## Huấn luyện AI xóa lưới chấm
+
+Cần PyTorch, torchvision, onnx và Pillow. Dữ liệu do `train/data.py` tự vẽ (hình khối, nét, chữ) nên không dùng ảnh của ai. Chạy được bằng CPU.
+
+```sh
+python train/dots.py work 3300 2000          # học, trọng số ở work/dots.pt
+cp work/dots.pt work/start.pt
+python train/dots.py work 2700 2000 --fine   # luyện kỹ chấm nhỏ
+python train/export.py work/dots.pt app/dots.onnx
+```
+
+Xuất xong phải ghi lại kích thước và SHA-256 của `dots.onnx` trong `app/models.lock.json`.
+
 ## Cấu trúc
 
 | Tệp | Việc |
@@ -44,6 +58,8 @@ Khi đổi model hoặc cách ghép ô, chạy thêm `python prepare.py`, `pytho
 | `app/worker.js` | Chạy AI trên từng ô, lọc nét sau khi ghép |
 | `app/ui.js`, `app/ui.css` | Giao diện, gắn vào trang bất kỳ |
 | `app/models.lock.json` | Danh sách model, nguồn, kích thước, mã SHA-256 |
+| `app/dots.onnx` | AI xóa lưới chấm của dự án, nằm sẵn trong git |
+| `train/` | Sinh dữ liệu, huấn luyện và xuất AI xóa lưới chấm |
 | `build.py` | Gom `dist/`, loại model bị thiếu |
 
 Nhúng vào trang khác:
