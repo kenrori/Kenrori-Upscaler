@@ -124,6 +124,19 @@ with sync_playwright() as pw:
     choose(p, 'noise', 3); p.click('[data-a=try]'); p.wait_for_function("document.querySelector('[data-r=pr]').hidden&&!document.querySelector('[data-r=cmpw]').hidden", timeout=120000)
     p.check('[data-r=cmp]'); assert r(p, 'told').is_visible() and 'không khử' in r(p, 'tl').inner_text() and 'mạnh' in r(p, 'tr').inner_text()
     print('Thử một vùng: đạt')
+    # Toàn màn hình: chế độ của trình duyệt, và cách phủ kín trang cho máy không có (iPhone)
+    BOX = """()=>{const q=s=>document.querySelector(s),b=q('[data-r=before]').getBoundingClientRect(),s=q('[data-r=stage]').getBoundingClientRect();return {full:q('.ku-view').classList.contains('full'),api:!!document.fullscreenElement,w:s.width,h:s.height,W:innerWidth,H:innerHeight,mid:[(s.x+s.width/2-b.x)/b.width,(s.y+s.height/2-b.y)/b.height],r:b.width/b.height,over:document.documentElement.style.overflow}}"""
+    for way in ('api', 'css'):
+        if way == 'css': p.evaluate("Element.prototype._rf=Element.prototype.requestFullscreen;Element.prototype.requestFullscreen=undefined")
+        only(p, png(400, 300, lambda x, y: (x * 3 % 256, y * 5 % 256, (x + y) % 256, 255)), f'{way}.png'); assert r(p, 'z').is_disabled()
+        bx = r(p, 'stage').bounding_box(); p.mouse.dblclick(bx['x'] + bx['width'] * .3, bx['y'] + bx['height'] * .3); p.wait_for_timeout(100); a = p.evaluate(BOX); assert r(p, 'z').is_enabled()
+        p.click('[data-a=full]'); p.wait_for_selector('.ku-view.full'); p.wait_for_timeout(300); b = p.evaluate(BOX); print('Toàn màn hình', way, b)
+        assert b['api'] == (way == 'api') and b['w'] == b['W'] and b['h'] > b['H'] * .8 and abs(b['r'] - 4 / 3) < .01 and max(abs(i - j) for i, j in zip(a['mid'], b['mid'])) < .08, (a, b)
+        r(p, 'z').click(); p.wait_for_timeout(100); assert all(abs(v - .5) < .01 for v in p.evaluate(BOX)['mid']) and r(p, 'z').is_disabled(), 'về vừa khung thì ảnh nằm giữa'
+        p.mouse.move(b['W'] / 2, b['H'] / 2); p.mouse.wheel(0, -300); p.wait_for_timeout(100); assert r(p, 'z').is_enabled(), 'toàn màn hình lăn chuột là phóng'
+        p.click('[data-a=full]') if way == 'api' else p.keyboard.press('Escape'); p.wait_for_function("!document.querySelector('.ku-view').classList.contains('full')&&!document.fullscreenElement"); p.wait_for_timeout(150); e = p.evaluate(BOX); assert e['over'] == '' and e['w'] < e['W'], e
+    assert p.evaluate("""()=>{const h=document.createElement('div');document.body.append(h);const k=KUpscaler.mount(h,{base:'./'});h.querySelector('.ku-view').hidden=false;h.querySelector('[data-a=full]').click();return new Promise(o=>setTimeout(()=>{const on=document.documentElement.style.overflow;k.dispose();h.remove();o([on,document.documentElement.style.overflow])},200))}""") == ['hidden', ''], 'gỡ công cụ lúc đang toàn màn hình phải trả trang lại như cũ'
+    p.evaluate("Element.prototype.requestFullscreen=Element.prototype._rf;0"); print('Toàn màn hình: đạt')
     # Cách gắn cũ của web Kenrori vẫn chạy: open, busy, dispose, onSend
     old = p.evaluate("""async()=>{const h=document.createElement('div');document.body.append(h);let got;const k=KUpscaler.mount(h,{base:'./',onSend:(b,n)=>got=[b.type,n],sendLabel:'Gửi'});const c=document.createElement('canvas');c.width=30;c.height=24;c.getContext('2d').fillRect(4,4,9,9);
       await k.open(await new Promise(o=>c.toBlob(o)),'cũ.png');h.querySelector('[data-a=run]').click();const b=k.busy();while(k.busy())await new Promise(o=>setTimeout(o,100));await new Promise(o=>setTimeout(o,300));h.querySelector('[data-a=send]').click();for(let i=0;i<50&&!got;i++)await new Promise(o=>setTimeout(o,50));k.dispose();const n=h.childNodes.length;h.remove();return [b,got,n]}""")

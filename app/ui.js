@@ -2,7 +2,7 @@
    KUpscaler.mount(el, { base, onSend(blob, tên), sendLabel, onSendAll([{ blob, name }]) }) -> { open(file), openAll(files), busy(), dispose() } */
 (() => {
   const P = {
-    img: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 6-6 5 5 3-3 4 4M16 8.5h.01"/>', plus: '<path d="M5 12h14M12 5v14"/>', minus: '<path d="M5 12h14"/>', fit: '<path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5"/>', x: '<path d="m7 7 10 10M17 7 7 17"/>',
+    img: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 17 6-6 5 5 3-3 4 4M16 8.5h.01"/>', plus: '<path d="M5 12h14M12 5v14"/>', minus: '<path d="M5 12h14"/>', full: '<path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5"/>', small: '<path d="M8 4v5H3M21 9h-5V4M16 20v-5h5M3 15h5v5"/>', x: '<path d="m7 7 10 10M17 7 7 17"/>',
     split: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>', save: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', bolt: '<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>', stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>', ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     look: '<path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3"/>',
     auto: '<path d="M12 4l1.8 4.7L18.5 10.5l-4.7 1.8L12 17l-1.8-4.7L5.5 10.5l4.7-1.8z"/><path d="M18.5 16v4M16.5 18h4"/>', art: '<path d="M19.5 4.5c-5 2-9 6-10.5 9.3l1.7 1.7c3.4-1.5 7.4-5.5 8.8-11zM8.4 14.5c-2 0-3 1.3-3.2 3.2-.1 1-.6 1.6-1.6 2 3 .8 6.4.2 6.4-3.2"/>',
@@ -36,7 +36,7 @@
   function mount(el, opt = {}) {
     const E = KUEngine.create(opt.base), dev = E.device(), send = opt.onSend, MAX = dev.mobile ? 20 : 60
     el.innerHTML = `<div class="ku"><div class="ku-drop">${ic('img')}<b>Chọn ảnh cần phóng to</b><p>Chọn một hoặc nhiều ảnh, thả vào đây hoặc dán bằng Ctrl+V. Nhận PNG, JPG, WebP.</p><div class="ku-row"><button type="button" class="ku-btn pri" data-a="pick">${ic('plus')}Chọn ảnh</button><button type="button" class="ku-btn" data-a="sample">Thử với ảnh mẫu</button></div><p>Ảnh được xử lý ngay trên máy bạn, không gửi đi đâu.</p><p class="ku-msg bad" data-r="err" role="alert"></p></div>
-<div class="ku-view" hidden><div class="ku-bar"><div class="ku-name"><b data-r="name"></b><small data-r="dim"></small></div><button type="button" class="ku-ico" data-a="out" aria-label="Thu nhỏ khung xem">${ic('minus')}</button><span class="ku-z" data-r="z">100%</span><button type="button" class="ku-ico" data-a="in" aria-label="Phóng to khung xem">${ic('plus')}</button><button type="button" class="ku-ico" data-a="fit" aria-label="Vừa khung" title="Vừa khung">${ic('fit')}</button></div>
+<div class="ku-view" hidden><div class="ku-bar"><div class="ku-name"><b data-r="name"></b><small data-r="dim"></small></div><button type="button" class="ku-ico" data-a="out" aria-label="Thu nhỏ khung xem">${ic('minus')}</button><button type="button" class="ku-z" data-r="z" data-a="fit" aria-label="Về vừa khung" title="Về vừa khung">100%</button><button type="button" class="ku-ico" data-a="in" aria-label="Phóng to khung xem">${ic('plus')}</button><button type="button" class="ku-ico" data-a="full" aria-label="Xem toàn màn hình" title="Xem toàn màn hình">${ic('full')}</button></div>
 <div class="ku-stage" data-r="stage"><div class="ku-r"><canvas data-r="after"></canvas><div class="ku-t" data-r="tnew" hidden></div></div><div class="ku-l"><canvas data-r="before"></canvas><canvas data-r="prev" hidden></canvas><div class="ku-t" data-r="told" hidden></div></div><div class="ku-t line" data-r="tbox" hidden><i></i></div><span class="ku-tag l" data-r="tl">Ảnh gốc</span><span class="ku-tag r" data-r="tr">Chưa xử lý</span><div class="ku-div" data-r="div" role="slider" tabindex="0" aria-label="Kéo để so sánh trước và sau" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i>${ic('split')}</i></div></div>
 <ul class="ku-list" data-r="list" aria-label="Danh sách ảnh"></ul>
 <label class="ku-row ku-cmp" data-r="cmpw" hidden><input type="checkbox" data-r="cmp"> <span></span></label>
@@ -63,22 +63,42 @@
     const speed = m => (ls.get('speed') || {})[m.id.replace(/-n\d$/, '')] || 0, learn = (m, s) => { const o = ls.get('speed') || {}; o[m.id.replace(/-n\d$/, '')] = s; ls.set('speed', o) }
 
     /* ---- khung xem: kéo vạch, phóng to, kéo ảnh ---- */
-    const view = () => { const w = stage.clientWidth, h = stage.clientHeight; tx = Math.min(0, Math.max(tx, w - w * z)); ty = Math.min(0, Math.max(ty, h - h * z)); stage.style.setProperty('--z', z); stage.style.setProperty('--tx0', tx + 'px'); stage.style.setProperty('--ty0', ty + 'px'); stage.classList.toggle('zoomed', z > 1); $('z').textContent = Math.round(z * 100) + '%' }
+    const V = root.querySelector('.ku-view'); let fs = '', bw = 1, bh = 1, mid = [.5, .5], backY = 0, rootOv = ''
+    // Ảnh ở mức 100% rộng bw, cao bh. Bình thường khung ôm sát ảnh, toàn màn hình thì khung là cả màn hình nên ảnh có thể nhỏ hơn khung và được canh giữa.
+    const view = () => {
+      const w = stage.clientWidth, h = stage.clientHeight, a = cur && fs ? cur.w / cur.h : 0; bw = a ? Math.min(w, h * a) : w; bh = a ? bw / a : h
+      const fit = (t, size, box) => size <= box ? (box - size) / 2 : Math.min(0, Math.max(t, box - size)); tx = fit(tx, bw * z, w); ty = fit(ty, bh * z, h); if (w && h) mid = [(w / 2 - tx) / z / bw, (h / 2 - ty) / z / bh]
+      for (const [k, v] of [['--z', z], ['--tx0', tx + 'px'], ['--ty0', ty + 'px'], ['--bw', bw + 'px'], ['--bh', bh + 'px']]) stage.style.setProperty(k, v); stage.classList.toggle('zoomed', z > 1); $('z').textContent = Math.round(z * 100) + '%'; $('z').disabled = z === 1
+    }
+    const look = (u, v) => { view(); tx = stage.clientWidth / 2 - u * bw * z; ty = stage.clientHeight / 2 - v * bh * z; view() } // đưa điểm (u, v) của ảnh, tính từ 0 đến 1, vào giữa khung
     const zoom = (nz, px = stage.clientWidth / 2, py = stage.clientHeight / 2) => { nz = Math.min(24, Math.max(1, nz)); tx = px - (px - tx) * nz / z; ty = py - (py - ty) * nz / z; z = nz; view() }
     const split = v => { v = Math.min(100, Math.max(0, v)); stage.style.setProperty('--x', v + '%'); $('div').setAttribute('aria-valuenow', Math.round(v)) }
     const pts = new Map(); let mode = '', dist = 0
     stage.addEventListener('pointerdown', e => { if (e.button > 0) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; dist = Math.hypot(a[0] - b[0], a[1] - b[1]); mode = 'pinch' } else { mode = e.target.closest('.ku-div') || z === 1 ? 'split' : 'pan'; if (mode === 'split' && (e.pointerType === 'mouse' || e.target.closest('.ku-div'))) split((e.clientX - stage.getBoundingClientRect().left) / stage.clientWidth * 100) } try { stage.setPointerCapture(e.pointerId) } catch (x) { } })
     stage.addEventListener('pointermove', e => { const o = pts.get(e.pointerId); if (!o) return; pts.set(e.pointerId, [e.clientX, e.clientY]); const r = stage.getBoundingClientRect(); if (mode === 'split') split((e.clientX - r.left) / r.width * 100); else if (mode === 'pan') { tx += e.clientX - o[0]; ty += e.clientY - o[1]; view() } else if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (dist) zoom(z * d / dist, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); dist = d } })
     const up = e => { pts.delete(e.pointerId); if (!pts.size) mode = '' }; stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up)
-    stage.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey && z === 1) return; e.preventDefault(); const r = stage.getBoundingClientRect(); zoom(z * Math.exp(-e.deltaY * .002), e.clientX - r.left, e.clientY - r.top) }, { passive: false })
+    stage.addEventListener('wheel', e => { if (!fs && !e.ctrlKey && !e.metaKey && z === 1) return; e.preventDefault(); const r = stage.getBoundingClientRect(); zoom(z * Math.exp(-e.deltaY * .002), e.clientX - r.left, e.clientY - r.top) }, { passive: false })
     stage.addEventListener('dblclick', e => { if (e.target.closest('.ku-div')) return; const r = stage.getBoundingClientRect(); z > 1 ? zoom(1) : zoom(4, e.clientX - r.left, e.clientY - r.top) })
     $('div').addEventListener('keydown', e => { const d = { ArrowLeft: -2, ArrowRight: 2, PageDown: -10, PageUp: 10 }[e.key], v = +$('div').getAttribute('aria-valuenow'); if (d) split(v + d); else if (e.key === 'Home') split(0); else if (e.key === 'End') split(100); else return; e.preventDefault() })
-    const ro = new ResizeObserver(view); ro.observe(stage)
+    const ro = new ResizeObserver(() => { const [u, v] = mid; look(u, v) }); ro.observe(stage)
+
+    /* ---- toàn màn hình: dùng chế độ của trình duyệt, máy không có (iPhone) thì phủ kín trang ---- */
+    function fsDone(kind) {
+      if (kind === fs) return; const old = fs; fs = kind; V.classList.toggle('full', !!fs); const b = A('full'); b.innerHTML = ic(fs ? 'small' : 'full'); b.title = fs ? 'Thoát toàn màn hình' : 'Xem toàn màn hình'; b.setAttribute('aria-label', b.title)
+      const H = document.documentElement; if (fs === 'css') { rootOv = H.style.overflow; H.style.overflow = 'hidden'; if (V.showPopover) { V.popover = 'manual'; V.showPopover() } } else if (old === 'css') { H.style.overflow = rootOv; V.removeAttribute('popover') }
+      if (!fs && !dead) scrollTo({ top: backY, behavior: 'instant' }); const [u, v] = mid; look(u, v)
+    }
+    async function full() {
+      if (fs === 'css') return fsDone(''); if (fs) return document.exitFullscreen().catch(() => { }); backY = scrollY
+      try { if (!V.requestFullscreen) throw 0; await V.requestFullscreen({ navigationUI: 'hide' }); if (dead) document.exitFullscreen().catch(() => { }); else if (document.fullscreenElement === V) fsDone('api') } catch (e) { if (!dead && !V.hidden) fsDone('css') }
+    }
+    const fsChange = () => { if (fs === 'api' && document.fullscreenElement !== V) fsDone('') }, fsKey = e => { if (fs === 'css' && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); fsDone('') } }
+    document.addEventListener('fullscreenchange', fsChange); addEventListener('keydown', fsKey, true)
 
     /* ---- danh sách ảnh ---- */
     const ST = { wait: 'Đang chờ', run: 'Đang chạy', done: 'Đã xong', err: 'Có lỗi' }
     function list() {
-      const L = $('list'); L.hidden = !items.length; L.replaceChildren(Object.assign(document.createElement('li'), { className: 'add', innerHTML: `<button type="button" class="ku-th" data-a="pick" aria-label="Thêm ảnh" title="Thêm ảnh"${busy ? ' disabled' : ''}>${ic('plus')}</button>` }), ...items.map(it => {
+      const L = $('list'); L.hidden = !items.length; L.classList.toggle('solo', items.length < 2); L.replaceChildren(Object.assign(document.createElement('li'), { className: 'add', innerHTML: `<button type="button" class="ku-th" data-a="pick" aria-label="Thêm ảnh" title="Thêm ảnh"${busy ? ' disabled' : ''}>${ic('plus')}</button>` }), ...items.map(it => {
         const li = document.createElement('li'), st = it.st === 'done' && it.key !== keyOf(it) && !busy ? 'old' : it.st; li.className = st + (it === cur ? ' on' : '')
         li.innerHTML = `<button type="button" class="ku-th" data-i="${it.id}" aria-current="${it === cur}" title="${esc(it.name)}${it.err ? ': ' + esc(it.err) : ''}" aria-label="${esc(it.name)}, ${st === 'old' ? 'đã xong với thiết lập cũ' : ST[it.st].toLowerCase()}"><img src="${it.thumb}" alt="">${st === 'done' || st === 'old' ? `<i>${ic('ok')}</i>` : st === 'err' ? '<i>!</i>' : ''}${st === 'run' ? '<b><s></s></b>' : ''}</button><button type="button" class="ku-rm" data-x="${it.id}" aria-label="Bỏ ${esc(it.name)}"${busy ? ' hidden' : ''}>${ic('x')}</button>`; return li
       }))
@@ -145,7 +165,7 @@
       if (it === cur) return sync(); try { await keep() } catch (e) { if (held) { held.st = 'wait'; held.key = '' } held = null; say(e.message, true) }
       cur = it; wipe(); prev.width = prev.height = 1; prev.hidden = true; before.hidden = false; $('cmp').checked = false; $('cmpw').hidden = true; if (!it) return
       const bm = await decode(it.file).catch(() => null); if (dead || cur !== it || !bm) return bm?.close(); draw(before, bm); shown = it; bm.close(); $('name').textContent = it.name
-      const r = it.w / it.h; stage.style.aspectRatio = it.w + '/' + it.h; stage.style.maxWidth = `min(100%, ${Math.round(Math.max(1, innerHeight * .68 * r))}px)`; z = 1; tx = ty = 0; split(50); view()
+      const r = it.w / it.h; stage.style.setProperty('--ar', it.w + ' / ' + it.h); stage.style.setProperty('--mw', Math.round(Math.max(1, innerHeight * .68 * r)) + 'px'); z = 1; tx = ty = 0; split(50); view()
       if (live?.it === it && live.out) { after.width = live.out.width; after.height = live.out.height; after.getContext('2d').drawImage(before, 0, 0, after.width, after.height); after.getContext('2d').putImageData(live.out, 0, 0); live.ctx = after.getContext('2d') }
       else if (held === it) { /* vừa chạy xong trong lúc mở ảnh: khung vẽ đã có kết quả */ }
       else if (it.blob) { const o = await decode(it.blob); if (cur !== it) return o.close(); if (held !== it) draw(after, o); o.close() } else draw(after, before)
@@ -217,11 +237,11 @@
     }
     async function sample() {
       if (busy || !cur) return; const it = cur, c = cfg(it), side = await E.trySize(c), w = Math.min(side, it.w), h = Math.min(side, it.h), old = tried
-      const mid = [(stage.clientWidth / 2 - tx) / z / stage.clientWidth * it.w, (stage.clientHeight / 2 - ty) / z / stage.clientHeight * it.h]
-      let r; if (old && old.r.w === w && Math.abs(mid[0] - old.r.x - w / 2) < w / 3 && Math.abs(mid[1] - old.r.y - h / 2) < h / 3) r = old.r
-      else { const [x, y] = z > 1.05 ? mid : hot(side); r = { x: Math.round(Math.min(it.w - w, Math.max(0, x - w / 2))), y: Math.round(Math.min(it.h - h, Math.max(0, y - h / 2))), w, h } }
+      const at = [mid[0] * it.w, mid[1] * it.h]
+      let r; if (old && old.r.w === w && Math.abs(at[0] - old.r.x - w / 2) < w / 3 && Math.abs(at[1] - old.r.y - h / 2) < h / 3) r = old.r
+      else { const [x, y] = z > 1.05 ? at : hot(side); r = { x: Math.round(Math.min(it.w - w, Math.max(0, x - w / 2))), y: Math.round(Math.min(it.h - h, Math.max(0, y - h / 2))), w, h } }
       const lock = await begin('try'), box = e => { e.style.cssText = `--l:${r.x / it.w * 100}%;--t:${r.y / it.h * 100}%;--w:${r.w / it.w * 100}%;--h:${r.h / it.h * 100}%`; e.hidden = false }
-      box($('tbox')); if (z <= 1.05 || r !== old?.r) { z = Math.max(1, Math.min(24, .86 / Math.max(w / it.w, h / it.h))); tx = stage.clientWidth / 2 - (r.x + w / 2) / it.w * stage.clientWidth * z; ty = stage.clientHeight / 2 - (r.y + h / 2) / it.h * stage.clientHeight * z; view(); split(50) }
+      box($('tbox')); if (z <= 1.05 || r !== old?.r) { z = Math.max(1, Math.min(24, .86 / Math.max(w / it.w, h / it.h))); look((r.x + w / 2) / it.w, (r.y + h / 2) / it.h); split(50) }
       try {
         const t = performance.now(), res = await E.sample(before.getContext('2d').getImageData(0, 0, it.w, it.h), r, { ...c, ...loads, onStage: (s, g) => { if (s === 'run') say('Đang thử…'); if (s === 'retry') retry(g) }, onProgress: (d, n) => { bar.max = Math.max(1, n); bar.value = d } })
         if (dead || cur !== it) return; const cv = document.createElement('canvas'); cv.width = res.out.width; cv.height = res.out.height; cv.getContext('2d').putImageData(res.out, 0, 0)
@@ -250,7 +270,7 @@
       const i = e.target.closest('[data-i]'); if (i) { const it = items.find(x => x.id === +i.dataset.i); if (it && it !== cur) await select(it); return }
       const x = e.target.closest('[data-x]'); if (x) return drop1(+x.dataset.x)
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return
-      if (a === 'pick') $('file').click(); else if (a === 'in') zoom(z * 1.5); else if (a === 'out') zoom(z / 1.5); else if (a === 'fit') zoom(1); else if (a === 'run') run(); else if (a === 'try') sample()
+      if (a === 'pick') $('file').click(); else if (a === 'in') zoom(z * 1.5); else if (a === 'out') zoom(z / 1.5); else if (a === 'fit') zoom(1); else if (a === 'full') full(); else if (a === 'run') run(); else if (a === 'try') sample()
       else if (a === 'clear') { await E.clearCache(); say('Đã xóa AI khỏi máy. Lần sau sẽ tải lại.'); sync() }
       else if (a === 'sample') { try { const r = await fetch(E.base + 'sample.webp'); if (!r.ok) throw 0; openAll([await r.blob()], 'Ảnh mẫu.webp') } catch (x) { $('err').textContent = 'Không tải được ảnh mẫu.' } }
       else if (a === 'save' || a === 'zip' || a === 'send') {
@@ -270,7 +290,7 @@
     const drop = e => { root.classList.remove('over'); const F = e.dataTransfer?.files; if (F?.length) { e.preventDefault(); openAll(F) } }, paste = e => { if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) return; const F = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (F.length) { e.preventDefault(); openAll(F, F.length === 1 ? 'Ảnh dán.png' : '') } }
     addEventListener('dragover', over); addEventListener('dragleave', leave); addEventListener('drop', drop); addEventListener('paste', paste)
     sync()
-    return { open: (f, title) => openAll([f], title), openAll: F => openAll(F), busy: () => !!busy, dispose() { dead = true; seq++; halt = true; E.dispose(); ro.disconnect(); items.forEach(i => URL.revokeObjectURL(i.thumb)); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop); removeEventListener('paste', paste); el.replaceChildren() } }
+    return { open: (f, title) => openAll([f], title), openAll: F => openAll(F), busy: () => !!busy, dispose() { dead = true; if (fs === 'api') document.exitFullscreen().catch(() => { }); fsDone(''); document.removeEventListener('fullscreenchange', fsChange); removeEventListener('keydown', fsKey, true); seq++; halt = true; E.dispose(); ro.disconnect(); items.forEach(i => URL.revokeObjectURL(i.thumb)); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop); removeEventListener('paste', paste); el.replaceChildren() } }
   }
   window.KUpscaler = { mount, zip, version: 'P4' }
 })()
