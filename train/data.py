@@ -82,7 +82,7 @@ def clean(seed, n=384, raw=False, S=2):
         for _ in range(int(r.integers(3, 16))): stroke(d, P + r.normal(0, N * .03, 2) + np.linspace(0, 1, 28)[:, None] * r.normal(0, N * .05, 2), w * (.6 + .8 * r.random()), 255)
     for _ in range(int(r.integers(1, 5)) if r.random() < .55 else 0):  # gạch bóng vẽ tay, một hoặc hai chiều: là nét của tác giả, phải giữ
         P = blob(r, N); m = Image.new('L', (N, N), 0); ImageDraw.Draw(m).polygon([tuple(p) for p in P], fill=255); t = Image.new('L', (N, N), 0); g = ImageDraw.Draw(t); c = P.mean(0); R = np.abs(P - c).max() * 1.5
-        a0, gap, w = r.random() * 3.1416, S * (3.5 + 9 * r.random() ** 1.3), S * (.7 + 1.3 * r.random())
+        a0, gap, w = r.random() * 3.1416, S * (4.6 + 9 * r.random() ** 1.3), S * (.7 + 1.3 * r.random())
         for a in ((a0, a0 + 1.5708 + r.normal(0, .25)) if r.random() < .6 else (a0,)):
             u, v = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)]); s, bend, fan = -R, r.normal(0, .06) * R, r.normal(0, .12)
             while s < R:
@@ -129,8 +129,14 @@ def bayer(k):
     for _ in range(k): m = np.block([[4 * m, 4 * m + 2], [4 * m + 3, 4 * m + 1]])
     return torch.tensor((m + .5) / m.size, dtype=torch.float32)
 
+def rank(s):
+    """Kéo giá trị về phân bố đều 0..1 để tỉ lệ chấm đúng bằng sắc độ"""
+    q = torch.quantile(s.flatten()[::max(1, s.numel() // 4000)], torch.linspace(0, 1, 65)); i = torch.bucketize(s.contiguous(), q[1:-1].contiguous()); return ((i + ((s - q[i]) / (q[i + 1] - q[i] + 1e-6)).clamp(0, 1)) / 64).clamp(.004, .996)
+
 def threshold(g, h, w, U):
-    """Ma trận ngưỡng phân bố đều 0..1: chấm tròn nghiêng, kẻ sọc hoặc Bayer"""
+    """Ma trận ngưỡng phân bố đều 0..1: chấm tròn nghiêng, kẻ sọc, Bayer hoặc chấm rải ngẫu nhiên"""
+    if U() < .24:  # rải không theo lưới (khuếch tán sai số, nhiễu xanh): chấm rời, cách nhau đều đều nhưng lộn xộn
+        n = torch.rand(1, h, w, generator=GEN).expand(3, h, w); a = .3 + .5 * U() ** 2; n = blur(n, a) if U() < .4 else n; return rank((n - blur(n, .7 + 1.1 * U()))[0])
     k = U()
     if k < .16:
         m = bayer(1 + int(U() * 3)); z = 1 + int(U() ** 2 * 3); m = m.repeat_interleave(z, 0).repeat_interleave(z, 1); return m.repeat(h // m.shape[0] + 1, w // m.shape[1] + 1)[:h, :w]
@@ -142,7 +148,7 @@ def threshold(g, h, w, U):
     u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p, (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p
     if k > .95: u = u * max(1, p / 3.6) # sọc in máy chỉ gặp loại dày; sọc thưa coi là nét vẽ
     s = torch.cos(u) if k > .95 else (torch.cos(u) + torch.cos(v)) / 2
-    q = torch.quantile(s.flatten()[::max(1, h * w // 4000)], torch.linspace(0, 1, 65)); i = torch.bucketize(s.contiguous(), q[1:-1].contiguous()); return ((i + ((s - q[i]) / (q[i + 1] - q[i] + 1e-6)).clamp(0, 1)) / 64).clamp(.004, .996)
+    return rank(s)
 
 def screen(I, L, U):
     """I: 3xHxW sạch, L: mặt nạ nét. Trả (ảnh đã phủ chấm, có phải đen trắng không); trung bình vùng vẫn bằng I."""

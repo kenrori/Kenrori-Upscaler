@@ -1,4 +1,5 @@
-"""Đổi trọng số sang ONNX: python train/export.py <dots.pt> app/dots.onnx. Đầu ra đã cắt viền PAD như model waifu2x."""
+"""Đổi trọng số sang ONNX: python train/export.py <dots.pt> app/dots.onnx. Đầu ra đã cắt viền PAD như model waifu2x.
+Lấy ngược trọng số từ bản đã phát hành để học tiếp: python train/export.py --nguoc app/dots.onnx <dots.pt>"""
 import sys
 from pathlib import Path
 import torch, torch.nn as nn, torch.nn.functional as F
@@ -19,7 +20,15 @@ class Web(nn.Module):
         for i in (2, 1, 0): y = n.f[i](F.pixel_shuffle(n.u[i](y), 2) + k[i])
         return (x + F.pixel_shuffle(n.o(n.z(y)), 2))[:, :, PAD:-PAD, PAD:-PAD]
 
-if __name__ == '__main__':
+def back(path):
+    """Đọc trọng số từ tệp ONNX do chính mã này xuất ra"""
+    import onnx
+    from onnx import numpy_helper as h
+    d = {t.name: torch.from_numpy(h.to_array(t).copy()) for t in onnx.load(path).graph.initializer}; net = Dots(); w = {k: d['n.' + k] for k in net.state_dict() if 'n.' + k in d}
+    c = d['i.weight'].shape[0]; w['i.weight'] = d['i.weight'].reshape(c, 3, 3, 2, 3, 2).permute(0, 1, 3, 5, 2, 4).reshape(c, 12, 3, 3); w['i.bias'] = d['i.bias']; net.load_state_dict(w); return net
+
+if __name__ == '__main__' and sys.argv[1] == '--nguoc': torch.save(back(sys.argv[2]).state_dict(), sys.argv[3]); print(sys.argv[3])
+elif __name__ == '__main__':
     net = Dots(); net.load_state_dict(torch.load(sys.argv[1], weights_only=True)); net.eval(); web = Web(net).eval(); x = torch.rand(1, 3, 160, 160)
     with torch.no_grad(): assert (web(x) - net(x)[:, :, PAD:-PAD, PAD:-PAD]).abs().max() < 1e-4
     torch.onnx.export(web, x, sys.argv[2], input_names=['x'], output_names=['y'], opset_version=17, dynamo=False, dynamic_axes={'x': {2: 'h', 3: 'w'}, 'y': {2: 'h', 3: 'w'}})
