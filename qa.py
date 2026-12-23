@@ -28,6 +28,10 @@ def halftone(x, y):  # màu đỏ phủ chấm mực đen nghiêng 45 độ, m�
     if 107 <= x <= 113: return (12, 10, 10, 255)
     u, v = ((x + y) / 4.1) % 1 - .5, ((x - y) / 4.1) % 1 - .5
     return (10, 5, 5, 255) if abs(u) + abs(v) < .42 else (225, 60, 50, 255)
+def faint(x, y, k=9):  # chấm rất nhạt nằm cạnh nét mực đậm: nét át gần hết năng lượng, k=0 thì chỉ còn nét
+    a, b = abs((x + y * y / 160) % 64 - 32), abs((y - x / 3) % 90 - 45); ink = min(1, max(0, 5 - a, 4 - b))
+    d = k if ((x + y) / 4) % 1 < .5 and ((x - y) / 4) % 1 < .5 else -k
+    return (*[round((c + d) * (1 - ink) + 8 * ink) for c in (225, 170, 140)], 255)
 disc = lambda x, y: (220, 40, 90, 255) if (x - 24) ** 2 + (y - 20) ** 2 < 200 else (0, 0, 0, 0)
 
 with sync_playwright() as pw:
@@ -114,7 +118,9 @@ with sync_playwright() as pw:
     a = p.evaluate(look); choose(p, 'dots', 0); run(p); b = p.evaluate(look); print('Xóa chấm:', a, '| giữ chấm:', b)
     assert a['gon'] < 4 < 25 < b['gon'] and max(abs(x - y) for x, y in zip(a['mau'], b['mau'])) < 12 and max(a['net'][:3]) < 70 and a['trong'] == 0; choose(p, 'dots', 'auto')
     only(p, png(220, 180, lambda x, y: (*[halftone(x, y)[0]] * 3, 255)), 'manga chấm.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est()
-    only(p, png(41, 31, noise), 'e.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est(); choose(p, 'noise', 'auto')
+    only(p, png(256, 256, faint), 'chấm nhạt.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' in est(), est()
+    only(p, png(256, 256, lambda x, y: faint(x, y, 0)), 'nét đậm.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est()
+    only(p, png(41, 31, noise), 'e.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est(); choose(p, 'noise', 'auto'); print('Tự nhận ra lưới chấm đậm và nhạt, để yên ảnh thường và ảnh đen trắng: đạt')
 
     # Nhiều ảnh: tệp hỏng không làm hỏng cả lô, dừng giữa chừng rồi làm tiếp, ZIP đủ ảnh và tên không trùng
     p.locator('.ku-rm').first.click(); A, B = png(41, 31, noise), png(60, 44, noise)

@@ -54,9 +54,10 @@
     return (f(X) + f(Y)) / 2
   }
   /* Tìm lưới chấm (halftone, dither): chấm lặp đều thành đỉnh nhọn trong phổ, và mọi chỗ trong ảnh cùng một nhịp.
-     Trả về phần diện tích có chấm (0..1). Nét gạch một chiều và hoa văn lặp thưa không tính. */
+     Hai cách đo: chấm đậm chiếm phần lớn năng lượng của ô; chấm nhỏ mà nhạt thì bị nét mực át, nên tìm cặp đỉnh
+     vuông góc nhô hẳn lên so với xung quanh. Trả về phần diện tích có chấm (0..1). Nét gạch một chiều và hoa văn lặp thưa không tính. */
   function dotted({ width: w, height: h, data: p }) {
-    const N = 64, H = Float64Array.from({ length: N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / N)), hits = []; let seen = 0
+    const N = 64, H = Float64Array.from({ length: N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / N)), hits = [], faint = []; let seen = 0
     const fft = (re, im, o, st) => {
       for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { const a = o + i * st, c = o + j * st; [re[a], re[c]] = [re[c], re[a]]; [im[a], im[c]] = [im[c], im[a]] } }
       for (let L = 2; L <= N; L <<= 1) for (let k = 0; k < L / 2; k++) { const c = Math.cos(2 * Math.PI * k / L), s = -Math.sin(2 * Math.PI * k / L); for (let i = k; i < N; i += L) { const a = o + i * st, b = a + L / 2 * st, x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y } }
@@ -69,14 +70,20 @@
       const E = (u, v) => { const k = (v & 63) * N + (u & 63); return re[k] * re[k] + im[k] * im[k] }, near = (u, v) => { let t = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) t += E(u + a, v + b); return t }
       let all = 0; const C = []; for (let v = -32; v < 32; v++) for (let u = 0; u <= 32; u++) { const r = Math.hypot(u, v); if (r < 8) continue; const e = E(u, v); all += e * (u && u < 32 ? 2 : 1); C.push([e, u, v]) }
       seen++; if (all < 2e7) continue // vùng gần như trơn
+      const tall = []; for (const c of C) {
+        const [e, u, v] = c; if (Math.hypot(u, v) < 14 || u % 8 === 0 && v === 0 || u === 0 && v % 8 === 0) continue // bội của 8 trên trục là viền ô JPG
+        let t = 0; for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) if (Math.abs(a) > 2 || Math.abs(b) > 2) t += E(u + a, v + b)
+        if (e > t / 96 * 14) tall.push(c)
+      }
+      tall.sort((a, b) => b[0] - a[0]); pair: for (const a of tall.slice(0, 12)) for (const b of tall.slice(0, 12)) { const ra = Math.hypot(a[1], a[2]), rb = Math.hypot(b[1], b[2]); if (a !== b && Math.abs(ra - rb) < 1.6 && Math.abs(a[1] * b[1] + a[2] * b[2]) / ra / rb < .12) { faint.push([a, b]); break pair } }
       let A = C[0]; for (const c of C) if (c[0] > A[0]) A = c
       let B = null; for (const c of C) { const x = Math.abs(A[1] * c[2] - A[2] * c[1]) / Math.hypot(A[1], A[2]) / Math.hypot(c[1], c[2]); if (x > .5 && (!B || c[0] > B[0])) B = c }
       const a = near(A[1], A[2]), b = near(B[1], B[2]), nyq = A[1] > 28 && Math.abs(A[2]) > 28
       if ((nyq ? a : 2 * (a + b)) / all > .4 && (nyq || b > a * .2)) hits.push([A, B])
     }
-    let top = 0; const same = (a, b) => Math.min(Math.hypot(a[1] - b[1], a[2] - b[2]), Math.hypot(a[1] + b[1], a[2] + b[2])) < 1.6
-    for (const [f] of hits) top = Math.max(top, hits.filter(([a, b]) => same(a, f) || same(b, f)).length)
-    return seen && top > hits.length * .6 ? top / seen : 0
+    const same = (a, b) => Math.min(Math.hypot(a[1] - b[1], a[2] - b[2]), Math.hypot(a[1] + b[1], a[2] + b[2])) < 1.6
+    const share = L => { let top = 0; for (const [f] of L) top = Math.max(top, L.filter(([a, b]) => same(a, f) || same(b, f)).length); return seen && top > L.length * .6 ? top / seen : 0 }
+    return Math.max(share(hits), share(faint))
   }
   /* img: ảnh hoặc một mảng ở giữa ảnh, cắt ở tọa độ chia hết cho 8. Không đoán ảnh scan và ảnh chụp vì dễ nhầm */
   async function guess(file, img) {
