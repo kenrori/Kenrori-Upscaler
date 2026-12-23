@@ -5,8 +5,9 @@
 Thư mục làm việc cần có dots.pt và RealESRGAN_x4plus_anime_6B.pth (bản phát hành v0.2.2.4 của xinntao/Real-ESRGAN).
 Có card đồ họa NVIDIA thì tự dùng. merge.pt được ghi đều đặn, chạy lại lệnh là học tiếp.
 
-Thêm --sac để vào giai đoạn hai: học tiếp từ merge.pt với một AI giám khảo chê ảnh mềm, giả và với đặc trưng VGG19
-của torchvision, ghi ra sac.pt, không đụng merge.pt. Nặng, chỉ nên chạy bằng card đồ họa.
+Cả hai giai đoạn so thêm đặc trưng VGG19 của torchvision; máy không tải được thì đặt sẵn vgg19.pth vào thư mục làm việc.
+Thêm --sac để vào giai đoạn hai: học tiếp từ merge.pt với một AI giám khảo chê ảnh mềm, giả, ghi ra sac.pt,
+không đụng merge.pt. Nặng, chỉ nên chạy bằng card đồ họa.
 
 Ba nguồn dạy: bản gốc sắc nét của tranh tự vẽ, màu của ảnh gốc, và Real-ESRGAN nhìn ảnh SẠCH (AI này phải nhìn ảnh có chấm).
 """
@@ -105,8 +106,9 @@ def main():
     else: net.dots.load_state_dict(get('dots.pt')); net.up.load_state_dict(esr)
     net, teacher = net.to(dev, memory_format=torch.channels_last), teacher.to(dev, memory_format=torch.channels_last).eval().requires_grad_(False)
     opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}; amp = lambda: torch.autocast(dev, torch.bfloat16, enabled=dev == 'cuda')
+    look = Look(work / 'vgg19.pth' if (work / 'vgg19.pth').exists() else None).to(dev)
     if sac:
-        lr /= 2; judge = Judge(); judge.load_state_dict(st['judge']) if 'judge' in st else None; judge = judge.to(dev); look = Look(work / 'vgg19.pth' if (work / 'vgg19.pth').exists() else None).to(dev); od = torch.optim.AdamW(judge.parameters(), lr, betas=(.9, .99), weight_decay=0); bce = F.binary_cross_entropy_with_logits
+        lr /= 2; judge = Judge(); judge.load_state_dict(st['judge']) if 'judge' in st else None; judge = judge.to(dev); od = torch.optim.AdamW(judge.parameters(), lr, betas=(.9, .99), weight_decay=0); bce = F.binary_cross_entropy_with_logits
     print(dev, 'tham số', sum(p.numel() for p in net.parameters()), flush=True); t0 = time.time(); i = 0; avg = 0.
     feed = iter(torch.utils.data.DataLoader(Stream(pool, at, n, size), None, num_workers=(os.cpu_count() or 2) if dev == 'cuda' else 0, pin_memory=dev == 'cuda'))
     def save(): torch.save({'net': ema, 'step': at + i, **({'judge': judge.state_dict()} if sac else {})}, work / 'luu.tmp'); (work / 'luu.tmp').replace(work / out)
@@ -116,11 +118,11 @@ def main():
         with amp():
             with torch.no_grad(): teach = teacher(lo)
             p, mid = net(x)
-        l = loss_fn(p.float(), mid.float(), lo, hi, teach.float())
+        l = loss_fn(p.float(), mid.float(), lo, hi, teach.float()) + (.4 if sac else .15) * look(p.float(), hi)
         if sac:
             judge.requires_grad_(False)
             with amp(): j = judge(p)
-            l = l + .4 * look(p.float(), hi) + .04 * bce(j.float(), torch.ones_like(j).float())  # trọng số giám khảo thấp để khỏi bịa nét
+            l = l + .04 * bce(j.float(), torch.ones_like(j).float())  # trọng số giám khảo thấp để khỏi bịa nét
         opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), .5); opt.step()
         if sac:
             judge.requires_grad_(True); od.zero_grad()

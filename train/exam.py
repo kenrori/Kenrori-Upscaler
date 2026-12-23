@@ -79,7 +79,7 @@ def main():
                 Y = np.asarray(img(y)); s = dict(psnr=-10 * math.log10(((Y / 255. - H / 255.) ** 2).mean() + 1e-12), ssim=structural_similarity(Y, H, channel_axis=2), **({'lpips': lp(y, hi)} if lp else {}))
                 b = res.setdefault(who, {})
                 for k, v in s.items():
-                    if k not in b or (v < b[k][0] if k == 'lpips' else v > b[k][0]): b[k] = (round(v, 4), how)
+                    if k not in b or (v < b[k][0] if k == 'lpips' else v > b[k][0]): b[k] = (round(float(v), 4), how)
                     if b[k][1] == how and k == ('lpips' if lp else 'psnr'): img(y).save(out / f'{name}-{kind}-{who}.png')
             with torch.inference_mode():
                 for d in () if only == 'kenrori' else (0, 1, 1.6) if dotted else (0,):
