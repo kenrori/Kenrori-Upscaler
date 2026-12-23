@@ -129,8 +129,10 @@
       return P
     }
 
-    async function pick({ scale, quality, noise, profile }) {
-      const style = profile === 'scan' || profile === 'photo' ? profile : 'art', want = Math.min(3, Math.max(0, +noise || 0))
+    async function pick({ scale, quality, noise, profile, dots }) {
+      // Nét còn lại sau khi xóa chấm hay bị răng cưa, model scan vuốt mượt hơn model tranh
+      const swap = dots && quality !== 'lite' && (!profile || profile === 'art' || profile === 'jpeg')
+      const style = swap ? 'scan' : profile === 'scan' || profile === 'photo' ? profile : 'art', want = Math.min(3, Math.max(swap ? 1 : 0, +noise || 0))
       const all = (await getManifest()).models.filter(m => m.status === 'test-approved' && m.scale === scale && (m.style || 'art') === style)
       // Bản dựng thiếu đúng mức khử nhiễu này thì lấy mức gần nhất
       const near = Math.min(...all.map(m => Math.abs(m.level - want))), L = all.filter(m => Math.abs(m.level - want) === near)
