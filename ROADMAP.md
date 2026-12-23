@@ -10,8 +10,8 @@
 
 Chưa kiểm chứng ở P4:
 
-- Điện thoại và card đồ họa thật. Mới chạy Chromium trên Linux bằng CPU, màn hình điện thoại là giả lập.
-- Model V3 (`v3-*.onnx`) không tải được ở máy viết P4, nên lần chạy đó dùng Swin UNet Art.
+- Điện thoại và card đồ họa thật. Mới chạy Chromium trên Linux bằng CPU (GitHub Actions có đủ 30 model, gồm V3), màn hình điện thoại là giả lập.
+- WebGPU (`qa.py --gpu`) chưa chạy lại ở P4.
 - Chế độ ảnh scan mới so trên vài ảnh scan giả lập, chưa có ảnh scan thật.
 
 Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh giống P3 từng điểm ảnh trên bộ mẫu `results/`.
