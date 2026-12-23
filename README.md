@@ -39,7 +39,9 @@ Khi đổi model hoặc cách ghép ô, chạy thêm `python prepare.py`, `pytho
 
 ## Huấn luyện AI xóa lưới chấm
 
-Cần PyTorch, torchvision, onnx và Pillow. Tranh học do `train/data.py` tự vẽ. Thêm `--anh <thư mục>` để học cả tranh thật mà bạn có quyền dùng. Bản phát hành hiện tại (`app/dots.onnx`) chỉ học tranh tự vẽ, bằng một phiên bản dữ liệu cũ hơn mã ở đây. Chạy được bằng CPU.
+Cần PyTorch, torchvision, onnx và Pillow. Tranh học do `train/data.py` tự vẽ. Thêm `--anh <thư mục>` để học cả tranh thật mà bạn có quyền dùng. Chạy được bằng CPU.
+
+Bản phát hành hiện tại (`app/dots.onnx`) học từ tranh tự vẽ và tập 3, 6, 14 của webcomic [Pepper&Carrot](https://www.peppercarrot.com) (David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Tập 16 để riêng làm đề thi, đừng cho AI học. Trọng số qua nhiều lượt học nối tiếp trong lúc mã dữ liệu còn đổi, nên chạy lại các lệnh dưới đây không ra đúng bản này.
 
 ```bash
 python train/dots.py work 3300 900                      # học, trọng số ở work/dots.pt

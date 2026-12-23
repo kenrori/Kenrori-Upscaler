@@ -14,7 +14,6 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 
 Còn dở ở P5:
 
-- `qa.py` chưa đạt ở ca "Lưới chấm": màu còn loang ca-rô ở lưới chấm cứng gần khớp lưới điểm ảnh (đo được 5,8, phải dưới 4). Đừng nới mức này, hãy sửa AI. Trọng số mới đang học.
 - AI gộp mới chạy thử vài bước, chưa học thật. Sổ Colab chưa chạy trên máy có card đồ họa.
 - Chưa so với waifu2x V3 vì nơi chạy bị chặn `unlimited.waifu2x.net`.
 

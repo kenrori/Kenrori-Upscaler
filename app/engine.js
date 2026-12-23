@@ -1,7 +1,7 @@
 /* Kenrori Upscaler P5 - bộ máy phóng ảnh, dùng chung cho trang riêng và web Kenrori.
    KUEngine.create(base) -> { models(), plan(), run(), sample(), trySize(), cancel(), dispose(), cached(), clearCache() }
    Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite, backend auto|cpu|gpu, dots true: xóa lưới chấm trước khi phóng
-   KUEngine.guess(tệp, ImageData) đoán loại ảnh, mức khử nhiễu và có lưới chấm hay không.
+   KUEngine.guess(tệp, ImageData) đoán loại ảnh, mức khử nhiễu, có lưới chấm (dots) và đen trắng hoàn toàn (mono) hay không.
    Ảnh chỉ nằm trong máy: mạng chỉ dùng để tải thư viện và model. */
 (() => {
   const CACHE = 'kenrori-upscaler-v1', OVER = 8 // số điểm ảnh đầu vào hai ô liền nhau dùng chung
@@ -83,7 +83,7 @@
     const b = new Uint8Array(await file.slice(0, 262144).arrayBuffer()), q = jpegQ(b), lossy = b[0] === 82 && b[8] === 87 && String.fromCharCode(...b.slice(12, 16)) === 'VP8 ', p = img.data
     let gray = 0, edge = 0, n = 0; for (let i = 0; i < p.length; i += 4 * 7) { if (p[i + 3] < 128) continue; const a = p[i], c = p[i + 1], d = p[i + 2]; n++; if (Math.max(a, c, d) - Math.min(a, c, d) <= 12) { gray++; if (c > 225 || c < 40) edge++ } }
     const k = q ? 0 : blocky(img), noise = q ? (q >= 95 ? 0 : q >= 78 ? 1 : q >= 45 ? 2 : 3) : k > 1.25 ? 3 : k > 1.12 ? 2 : lossy ? 1 : 0
-    return { profile: n && gray / n > .97 && edge / n > .4 ? 'ink' : 'art', noise, q, dots: dotted(img) > .25 }
+    return { profile: n && gray / n > .97 && edge / n > .4 ? 'ink' : 'art', noise, q, dots: dotted(img) > .25, mono: n > 0 && gray / n > .97 }
   }
 
   function create(base) {

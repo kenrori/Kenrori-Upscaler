@@ -57,8 +57,8 @@
     // Thiết lập thật của một ảnh: "Tự chọn" thì lấy theo ảnh đó
     const cfg = it => {
       const g = it?.auto || { profile: 'art', noise: 0 }, profile = S.profile === 'auto' ? g.profile : S.profile, noise = S.noise === 'auto' ? (profile === 'scan' ? Math.max(2, g.noise) : g.noise) : +S.noise, lite = S.quality === 'lite' && S.scale === 2 && profile !== 'scan' && profile !== 'photo'
-      // Chấm trong manga đen trắng là nét vẽ của tác giả, chỉ xóa khi người dùng chọn
-      const dots = S.dots === 'auto' ? !!g.dots && profile !== 'ink' : S.dots === '1'
+      // Chấm trong ảnh đen trắng thường là nét vẽ của tác giả, chỉ xóa khi người dùng chọn
+      const dots = S.dots === 'auto' ? !!g.dots && !g.mono && profile !== 'ink' : S.dots === '1'
       return { scale: S.scale, ...(dots ? { dots } : {}), profile: profile === 'art' && noise > 1 && g.q ? 'jpeg' : profile, noise, quality: lite ? 'lite' : $('best').value, backend: $('backend').value }
     }
     const keyOf = it => { const { backend, ...c } = cfg(it); return JSON.stringify(c) }, tag = c => `${KIND[c.profile === 'jpeg' ? 'art' : c.profile]}, ${LV[c.noise]}${c.dots ? ', xóa lưới chấm' : ''}`, cost = p => speed(p.model) * p.tiles + (p.dots ? speed(p.dots.model) * p.dots.tiles : 0)

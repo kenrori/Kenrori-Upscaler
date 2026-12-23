@@ -9,7 +9,12 @@ Kenrori Upscaler dùng các phần mềm và model sau. Danh sách tệp, nguồ
    https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.22.0.tgz
 4. sample.webp cắt từ art.png, tranh minh họa tạo bằng AI trong bản mẫu giao diện Kenrori, không thuộc các giấy phép phần mềm ở trên.
 
-5. dots.onnx (AI xóa lưới chấm) do dự án Kenrori tự huấn luyện bằng dữ liệu tự sinh, mã ở thư mục train/. Không lấy trọng số hay ảnh của bên thứ ba.
+5. dots.onnx (AI xóa lưới chấm) do dự án Kenrori tự huấn luyện, mã ở thư mục train/. Không lấy trọng số của bên thứ ba.
+   Học từ tranh do mã tự vẽ và từ tranh trong webcomic Pepper&Carrot tập 3, 6, 14 của David Revoy (www.peppercarrot.com),
+   giấy phép Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
+   Thay đổi: tranh được cắt mảng, thu nhỏ, phủ lưới chấm và nén lại để làm bài học. Tranh gốc không nằm trong kho hay bản đăng.
+   Tác giả tranh không tham gia và không bảo trợ dự án này.
+   https://github.com/Deevad/peppercarrot_ep03_translation (tương tự với ep06 và ep14)
 
 Chỉ có trong kho mã, không nằm trong bản đăng: bench/{runner,utils,models,seam_blending}.js lấy từ https://unlimited.waifu2x.net/js/
 và trọng số phụ trợ từ nagadomi/nunif, giấy phép MIT.
