@@ -154,7 +154,7 @@
     async function old(it) { if (!it.old || busy) return; const o = await decode(it.old).catch(() => null); if (!o || cur !== it) return o?.close(); if (o.width === after.width && o.height === after.height) { draw(prev, o); $('cmpw').hidden = false } o.close() }
     async function drop1(id) {
       const i = items.findIndex(x => x.id === id); if (i < 0 || busy) return; const it = items[i]; items.splice(i, 1); URL.revokeObjectURL(it.thumb); if (held === it) held = null; seq++
-      if (!items.length) { cur = null; root.classList.remove('ran'); wipe(); say(''); root.querySelector('.ku-drop').hidden = false; root.querySelector('.ku-view').hidden = root.querySelector('.ku-set').hidden = true; return }
+      if (!items.length) { cur = null; root.classList.remove('ran'); wipe(); $('list').replaceChildren(); say(''); root.querySelector('.ku-drop').hidden = false; root.querySelector('.ku-view').hidden = root.querySelector('.ku-set').hidden = true; return }
       if (cur === it) { cur = null; await select(items[Math.min(i, items.length - 1)]) } else sync()
     }
 

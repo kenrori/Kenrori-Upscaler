@@ -1,10 +1,14 @@
 # Kenrori Upscaler
 
-Phóng to tranh, anime và manga bằng AI ngay trong trình duyệt. Miễn phí, ảnh không rời khỏi máy. Bản P3, dùng chung cho trang riêng và mục Bộ công cụ trên web Kenrori.
+Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong trình duyệt. Miễn phí, ảnh không rời khỏi máy. Bản P4, dùng chung cho trang riêng và mục Bộ công cụ trên web Kenrori.
 
 ## Làm được gì
 
 - Phóng 2 lần và 4 lần. Máy tính xuất tối đa 50 triệu điểm ảnh, điện thoại 16,7 triệu.
+- Làm nhiều ảnh một lần (máy tính tối đa 60, điện thoại 20). Ảnh lỗi không làm hỏng cả lô, dừng giữa chừng vẫn giữ phần đã xong, tải tất cả bằng một tệp ZIP.
+- Thử một vùng trước khi chạy cả ảnh, so được hai lần thử với nhau.
+- Bốn loại: tranh và anime, manga và chữ, ảnh scan, ảnh chụp. Bốn mức khử nhiễu. Chế độ Tự chọn đọc chất lượng JPG để đặt mức khử nhiễu và nhận ra trang manga đen trắng. Ảnh scan và ảnh chụp phải chọn tay.
+- Lưu thành PNG, WebP hoặc JPG.
 - Chạy nhiều luồng CPU cùng lúc (máy tính tối đa 4, điện thoại tối đa 2). Có WebGPU thì thử trước, lỗi thì tự chuyển sang CPU.
 - Giữ nền trong suốt, không kéo viền đen vào mép.
 - Hiện dần từng phần khi đang chạy, báo thời gian còn lại, dừng được giữa chừng.
@@ -15,7 +19,7 @@ Phóng to tranh, anime và manga bằng AI ngay trong trình duyệt. Miễn ph�
 Cần Python 3.11 trở lên và curl.
 
 ```sh
-python restore.py                 # tải model và thư viện, khoảng 150 MB
+python restore.py                 # tải model và thư viện, khoảng 535 MB
 python build.py                   # gom bản chạy vào dist/
 python -m http.server 8091 --bind 127.0.0.1 -d dist
 ```
@@ -50,6 +54,8 @@ Nhúng vào trang khác:
 <script src="https://kenrori.github.io/Kenrori-Upscaler/ui.js"></script>
 <script>KUpscaler.mount(el, { base: 'https://kenrori.github.io/Kenrori-Upscaler/', onSend: (blob, ten) => {} })</script>
 ```
+
+`mount` trả về `{ open(tệp, tên), openAll(các tệp), busy(), dispose() }`. Có thể truyền thêm `onSendAll([{ blob, name }])` để nhận cả lô ảnh đã xong, và `sendLabel` để đổi chữ trên nút gửi.
 
 Trang chứa cần có các biến màu `--bg --s1 --s2 --tx --mu --bd --ac --aci`. Web Kenrori đang gọi đúng cách này, nên đổi tên hàm hoặc tham số ở đây phải sửa cả bên đó.
 
