@@ -1,5 +1,5 @@
 """Kiểm thử bản dựng trong dist/ bằng Chromium thật. Thêm --gpu để bật WebGPU giả lập (SwiftShader)."""
-import base64, functools, http.server, io, os, struct, sys, threading, zlib
+import functools, http.server, io, os, struct, sys, threading, zipfile, zlib
 from playwright.sync_api import sync_playwright
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -37,14 +37,20 @@ with sync_playwright() as pw:
         assert p.evaluate('document.documentElement.scrollWidth') <= w, w
         return p
     r = lambda p, k: p.locator(f'[data-r={k}]')
-    def upload(p, data, name='thử.png', mime='image/png'):
-        p.set_input_files('[data-r=file]', dict(name=name, mimeType=mime, buffer=data))
+    def upload(p, *files):
+        p.set_input_files('[data-r=file]', [dict(name=n, mimeType=m, buffer=b) for b, n, m in ((*f, 'image/png')[:3] for f in files)])
+    def only(p, data, name):  # bỏ hết ảnh cũ rồi mở đúng một ảnh
+        while p.locator('.ku-rm').count(): p.locator('.ku-rm').first.click(); p.wait_for_timeout(60)
+        upload(p, (data, name)); p.wait_for_function("n=>document.querySelector('[data-r=name]').textContent==n&&!document.querySelector('.ku-set').hidden", arg=name)
+    states = lambda p: p.eval_on_selector_all('.ku-list li:not(.add)', "L=>L.map(x=>x.className.replace(' on',''))")
+    jpeg = lambda p, w, h, q: bytes(p.evaluate("""async([w,h,q])=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');for(let i=0;i<60;i++){g.fillStyle=`hsl(${i*47} 70% ${30+i%50}%)`;g.beginPath();g.arc(i*37%w,i*53%h,8+i%23,0,7);g.fill()}
+      const b=await new Promise(o=>c.toBlob(o,'image/jpeg',q/100));return [...new Uint8Array(await b.arrayBuffer())]}""", [w, h, q]))
     def choose(p, k, v): p.click(f'[data-seg={k}] [data-v="{v}"]')
     def run(p, timeout=180000):
         p.click('[data-a=run]')
         p.wait_for_function("document.querySelector('[data-r=pr]').hidden && document.querySelector('[data-r=msg]').textContent", timeout=timeout)
         return r(p, 'msg').inner_text()
-    def saved(p, kind='png'):
+    def saved(p, kind='save'):
         with p.expect_download() as d: p.click(f'[data-a={kind}]')
         return d.value.suggested_filename, open(d.value.path(), 'rb').read()
     size = lambda b: struct.unpack('>II', b[16:24])
@@ -56,33 +62,74 @@ with sync_playwright() as pw:
     print('Bề rộng: đạt')
 
     p = page(390)
-    upload(p, b'khong phai anh', 'a.txt', 'text/plain'); assert 'không phải ảnh' in r(p, 'err').inner_text()
-    upload(p, b'hong', 'a.png'); p.wait_for_function("document.querySelector('[data-r=err]').textContent.includes('Không mở được')")
-    upload(p, png(41, 31, noise)); p.wait_for_selector('.ku-set:not([hidden])')
+    upload(p, (b'khong phai anh', 'a.txt', 'text/plain')); p.wait_for_function("document.querySelector('[data-r=err]').textContent"); assert 'không phải ảnh' in r(p, 'err').inner_text()
+    upload(p, (b'hong', 'a.png')); p.wait_for_function("document.querySelector('[data-r=err]').textContent.includes('Không mở được')")
+    only(p, png(41, 31, noise), 'thử.png')
     r(p, 'backend').evaluate("e=>{e.closest('details').open=true}"); p.select_option('[data-r=backend]', 'cpu')
     choose(p, 'quality', 'lite'); m = run(p); print('Nhẹ 2x:', m); assert m.startswith('Xong')
     name, data = saved(p); assert name == 'thử-2x.png' and size(data) == (82, 62), (name, size(data))
-    name, data = saved(p, 'webp'); assert name == 'thử-2x.webp' and data[8:12] == b'WEBP'
+    p.select_option('[data-r=fmt]', 'webp'); name, data = saved(p); assert name == 'thử-2x.webp' and data[8:12] == b'WEBP'
+    p.select_option('[data-r=fmt]', 'jpg'); name, data = saved(p); assert name == 'thử-2x.jpg' and data[:3] == b'\xff\xd8\xff'; p.select_option('[data-r=fmt]', 'png')
     n = len([u for _, u in net if u.endswith('.onnx')]); m = run(p); assert len([u for _, u in net if u.endswith('.onnx')]) == n, 'phải dùng lại AI đã tải'
     p.check('[data-r=cmp]'); assert r(p, 'prev').is_visible(); p.uncheck('[data-r=cmp]')
     p.focus('[data-r=div]'); p.keyboard.press('End'); assert r(p, 'div').get_attribute('aria-valuenow') == '100'
     print('Tải về, dùng lại AI, so sánh, bàn phím: đạt')
 
-    upload(p, png(48, 40, disc), 'trong suốt.png'); p.wait_for_function("document.querySelector('[data-r=name]').textContent=='trong suốt.png'")
+    only(p, png(48, 40, disc), 'trong suốt.png')
     assert run(p).startswith('Xong')
     a = p.evaluate("()=>{const c=document.querySelector('[data-r=after]'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,at=(x,y)=>[...d.slice(4*(y*c.width+x),4*(y*c.width+x)+4)];let dark=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>40&&d[i]<150)dark++;return [c.width,c.height,at(2,2),at(48,40),dark]}")
     print('Nền trong suốt:', a); assert a[:2] == [96, 80] and a[2][3] == 0 and a[3][3] == 255 and abs(a[3][0] - 220) < 14 and a[4] == 0, 'không được có viền đen'
 
-    upload(p, png(41, 31, noise), 'b.png'); p.wait_for_function("document.querySelector('[data-r=name]').textContent=='b.png'")
-    for prof in ('ink', 'jpeg'): choose(p, 'profile', prof); m = run(p); print(prof + ':', m); assert m.startswith('Xong')
+    only(p, png(41, 31, noise), 'b.png')
+    for prof, lv in (('ink', 1), ('art', 2), ('art', 3)): choose(p, 'profile', prof); choose(p, 'noise', lv); m = run(p); print(prof, lv, m); assert m.startswith('Xong')
+    for prof in ('scan', 'photo'):
+        choose(p, 'profile', prof); choose(p, 'noise', 'auto'); assert p.locator('[data-seg=quality] [data-v=lite]').is_disabled(); m = run(p); print(prof + ':', m); assert m.startswith('Xong')
     choose(p, 'profile', 'art'); choose(p, 'noise', 0); choose(p, 'scale', 4); m = run(p); print('4x:', m); assert m.startswith('Xong')
     name, data = saved(p); assert name == 'b-4x.png' and size(data) == (164, 124)
     choose(p, 'scale', 2); choose(p, 'quality', 'best'); have = p.evaluate("async()=>(await(await fetch('models.lock.json')).json()).models.map(m=>m.id)")
     m = run(p); print('Đẹp nhất' + (' (V3)' if 'v3-2x' in have else ' (Art, bản dựng này không có V3)') + ':', m); assert m.startswith('Xong')
 
+    p.click('[data-a=run]'); p.wait_for_selector('[data-r=pr]:not([hidden])'); p.click('[data-a=run]'); p.wait_for_function("document.querySelector('[data-r=msg]').textContent=='Đã dừng.'"); assert states(p) == ['done'] and r(p, 'done').is_visible(), 'dừng khi chạy lại thì giữ kết quả cũ'
+    only(p, png(41, 31, noise), 'd.png')
     p.click('[data-a=run]'); p.wait_for_selector('[data-r=pr]:not([hidden])'); p.click('[data-a=run]'); p.wait_for_function("document.querySelector('[data-r=msg]').textContent=='Đã dừng.'"); assert r(p, 'done').is_hidden()
+
+    # Tự chọn theo từng ảnh
+    choose(p, 'scale', 2); choose(p, 'profile', 'auto'); choose(p, 'noise', 'auto'); choose(p, 'quality', 'lite'); est = lambda: r(p, 'est').inner_text()
+    for q, want in ((97, 'không khử nhiễu'), (85, 'khử nhiễu nhẹ'), (60, 'khử nhiễu vừa'), (30, 'khử nhiễu mạnh')):
+        only(p, jpeg(p, 120, 90, q), f'q{q}.jpg'); p.wait_for_timeout(150); assert want in est(), (q, est())
+    only(p, png(160, 120, lambda x, y: (0, 0, 0, 255) if (x // 6 + y // 9) % 5 == 0 else (255, 255, 255, 255)), 'manga.png'); p.wait_for_timeout(150); assert 'Manga, chữ' in est(), est()
+    print('Tự chọn mức khử nhiễu và loại ảnh: đạt')
+
+    # Nhiều ảnh: tệp hỏng không làm hỏng cả lô, dừng giữa chừng rồi làm tiếp, ZIP đủ ảnh và tên không trùng
+    p.locator('.ku-rm').first.click(); A, B = png(41, 31, noise), png(60, 44, noise)
+    upload(p, (A, 'trang 1.png'), (b'hong', 'hong.png'), (B, 'trang 2.png'), (A, 'trang 1.png'), (B, 'Bìa.png')); p.wait_for_function("document.querySelectorAll('.ku-list li').length==5")
+    p.wait_for_function("document.querySelector('[data-r=msg]').textContent.includes('hong.png')"); p.wait_for_timeout(200)
+    p.click('[data-a=run]'); p.wait_for_function("document.querySelectorAll('.ku-list .done').length>=1", timeout=120000); p.click('[data-a=run]')
+    p.wait_for_function("document.querySelector('[data-r=pr]').hidden"); n = states(p).count('done'); print('Dừng giữa lô:', states(p), r(p, 'msg').inner_text()); assert 1 <= n < 4 and 'còn lại' in p.locator('[data-a=run]').inner_text()
+    print('Làm nốt:', run(p)); assert states(p) == ['done'] * 4, states(p)
+    name, data = saved(p, 'zip'); z = zipfile.ZipFile(io.BytesIO(data)); got = {i.filename: size(z.read(i)) for i in z.infolist()}; print(name, got)
+    assert z.testzip() is None and got == {'trang 1-2x.png': (82, 62), 'trang 2-2x.png': (120, 88), 'trang 1-2x (2).png': (82, 62), 'Bìa-2x.png': (120, 88)}, got
+    choose(p, 'noise', 1); p.wait_for_timeout(200); assert states(p) == ['old'] * 4, 'đổi thiết lập thì ảnh cũ phải được đánh dấu'
+    choose(p, 'noise', 'auto'); p.wait_for_timeout(200); assert states(p) == ['done'] * 4
+    p.locator('.ku-list li').nth(3).locator('.ku-th').click(); p.wait_for_function("document.querySelector('[data-r=name]').textContent=='trang 1.png'"); assert r(p, 'after').evaluate('c=>[c.width,c.height]') == [82, 62]
+    print('Nhiều ảnh và ZIP: đạt')
+
+    # Thử một vùng: ra đúng phần đó của ảnh chạy đầy đủ (trừ rìa vì thiếu ảnh xung quanh)
+    d = p.evaluate("""async()=>{const w=420,h=300,d=new ImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=4*(y*w+x);d.data[i]=128+90*Math.sin(x/9);d.data[i+1]=128+90*Math.sin(y/7);d.data[i+2]=128+80*Math.sin((x+y)/11);d.data[i+3]=255}
+      const E=KUEngine.create('./'),o={scale:2,quality:'lite',noise:1,backend:'cpu'},r={x:101,y:63,w:160,h:120},s=(await E.sample(d,r,o)).out,f=(await E.run(d,o)).out;E.dispose();let m=0,t=0,n=0;for(let y=16;y<s.height-16;y++)for(let x=16;x<s.width-16;x++)for(let k=0;k<3;k++){const e=Math.abs(s.data[4*(y*s.width+x)+k]-f.data[4*((y+r.y*2)*f.width+x+r.x*2)+k]);m=Math.max(m,e);t+=e;n++}return [s.width,s.height,m,t/n]}""")
+    print('Thử vùng so với cả ảnh (rộng, cao, lệch lớn nhất, lệch trung bình):', d); assert d[:2] == [320, 240] and d[3] < 1
+    only(p, png(400, 300, lambda x, y: (x * 3 % 256, y * 5 % 256, (x + y) % 256, 255)), 'lớn.png')
+    done = "document.querySelector('[data-r=pr]').hidden&&/Thử xong/.test(document.querySelector('[data-r=msg]').textContent)"
+    p.click('[data-a=try]'); p.wait_for_function(done, timeout=120000); assert r(p, 'tnew').is_visible() and r(p, 'done').is_hidden() and r(p, 'cmpw').is_hidden()
+    choose(p, 'noise', 3); p.click('[data-a=try]'); p.wait_for_function("document.querySelector('[data-r=pr]').hidden&&!document.querySelector('[data-r=cmpw]').hidden", timeout=120000)
+    p.check('[data-r=cmp]'); assert r(p, 'told').is_visible() and 'không khử' in r(p, 'tl').inner_text() and 'mạnh' in r(p, 'tr').inner_text()
+    print('Thử một vùng: đạt')
+    # Cách gắn cũ của web Kenrori vẫn chạy: open, busy, dispose, onSend
+    old = p.evaluate("""async()=>{const h=document.createElement('div');document.body.append(h);let got;const k=KUpscaler.mount(h,{base:'./',onSend:(b,n)=>got=[b.type,n],sendLabel:'Gửi'});const c=document.createElement('canvas');c.width=30;c.height=24;c.getContext('2d').fillRect(4,4,9,9);
+      await k.open(await new Promise(o=>c.toBlob(o)),'cũ.png');h.querySelector('[data-a=run]').click();const b=k.busy();while(k.busy())await new Promise(o=>setTimeout(o,100));await new Promise(o=>setTimeout(o,300));h.querySelector('[data-a=send]').click();for(let i=0;i<50&&!got;i++)await new Promise(o=>setTimeout(o,50));k.dispose();const n=h.childNodes.length;h.remove();return [b,got,n]}""")
+    print('Cách gắn cũ:', old); assert old == [True, ['image/png', 'cũ-2x.png'], 0]; choose(p, 'noise', 0)
     p.evaluate("()=>caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x))))"); p.route('**/cunet-scale2x.onnx', lambda x: x.fulfill(body=b'bad model')); choose(p, 'quality', 'lite')
-    m = run(p); print('Sai mã:', m); assert 'Sai mã' in m; print('Dừng, chặn AI sai mã: đạt')
+    only(p, png(41, 31, noise), 'c.png'); m = run(p); print('Sai mã:', m); assert 'Sai mã' in m; print('Dừng, chặn AI sai mã: đạt')
     # Ghép ô: chạy một luồng và hai luồng phải ra đúng một ảnh, kể cả khi nạp từ tên miền khác
     same = p.evaluate("""async()=>{const d=new ImageData(300,260);for(let i=0;i<d.data.length;i+=4){const x=(i/4)%300,y=i/1200|0;d.data[i]=128+90*Math.sin(x/9);d.data[i+1]=128+90*Math.sin(y/7);d.data[i+2]=(x*y)%255;d.data[i+3]=255}
       const go=async(base,n)=>{const E=KUEngine.create(base),r=await E.run(d,{scale:2,quality:'lite',noise:1,backend:'cpu',workers:n});E.dispose();return r.out.data};const a=await go('./',1),b=await go('http://127.0.0.1:8099/',2);let m=0;for(let i=0;i<a.length;i++)m=Math.max(m,Math.abs(a[i]-b[i]));return m}""")

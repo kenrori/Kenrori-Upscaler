@@ -16,9 +16,10 @@ def build():
     have = [m for m in lock['models'] if ready(app / m['file'], m['sha256'])]
     for m in lock['models']:
         if m not in have: print('THIẾU', m['file'])
-    for scale in (2, 4):
-        for noise in ('off', 'noise0'):
-            if not any(m['scale'] == scale and m['noise'] == noise for m in have): sys.exit(f'Không còn model {scale}x {noise}')
+    for style in ('art', 'scan', 'photo'):
+        for scale in (2, 4):
+            for level in range(4):
+                if not any((m['style'], m['scale'], m['level']) == (style, scale, level) for m in have): sys.exit(f'Không còn model {style} {scale}x mức {level}')
     lock['models'] = have
     for name in KEEP: shutil.copy(app / name, dist / name)
     for name, sha in lock['runtimeFiles'].items():

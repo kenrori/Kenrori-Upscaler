@@ -1,5 +1,7 @@
-/* Kenrori Upscaler P3 - bộ máy phóng ảnh, dùng chung cho trang riêng và web Kenrori.
-   KUEngine.create(base) -> { models(), plan(), run(), cancel(), dispose(), cached(), clearCache() }
+/* Kenrori Upscaler P4 - bộ máy phóng ảnh, dùng chung cho trang riêng và web Kenrori.
+   KUEngine.create(base) -> { models(), plan(), run(), sample(), trySize(), cancel(), dispose(), cached(), clearCache() }
+   Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite, backend auto|cpu|gpu
+   KUEngine.guess(tệp, ImageData) đoán loại ảnh và mức khử nhiễu.
    Ảnh chỉ nằm trong máy: mạng chỉ dùng để tải thư viện và model. */
 (() => {
   const CACHE = 'kenrori-upscaler-v1', OVER = 8 // số điểm ảnh đầu vào hai ô liền nhau dùng chung
@@ -30,6 +32,32 @@
     a = pass(a, w, h, 4, 4 * w); a = pass(a, h, w, 4 * w, 4)
     for (let i = 0; i < n; i++) if (!p[4 * i + 3]) { const k = a[4 * i + 3]; for (let c = 0; c < 3; c++) out[4 * i + c] = k > .01 ? a[4 * i + c] / k : 0 }
     return out
+  }
+
+  /* Chất lượng JPG đọc từ bảng lượng tử trong tệp (công thức của libjpeg), không cần nhìn điểm ảnh */
+  const LUM = [16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40, 26, 24, 22, 22, 24, 49, 35, 37, 29, 40, 58, 51, 61, 60, 57, 51, 56, 55, 64, 72, 92, 78, 64, 68, 87, 69, 55, 56, 80, 109, 81, 87, 95, 98, 103, 104, 103, 62, 77, 113, 121, 112, 100, 120, 92, 101, 103, 99]
+  function jpegQ(b) {
+    if (b[0] !== 255 || b[1] !== 216) return 0
+    for (let i = 2; i + 4 < b.length && b[i] === 255;) {
+      const k = b[i + 1], n = b[i + 2] << 8 | b[i + 3]; if (k === 218 || n < 2) break
+      if (k === 219) for (let o = i + 4; o < i + 2 + n;) { const w = b[o] >> 4 ? 2 : 1, id = b[o] & 15; if (!id && o + 64 * w < b.length) { let t = 0; for (let j = 0; j < 64; j++) t += (w === 2 ? b[o + 1 + 2 * j] << 8 | b[o + 2 + 2 * j] : b[o + 1 + j]) / LUM[j]; const s = t / 64 * 100; return Math.max(1, Math.min(100, Math.round(s <= 100 ? (200 - s) / 2 : 5000 / s))) } o += 1 + 64 * w }
+      i += 2 + n
+    }
+    return 0
+  }
+  /* Ảnh từng là JPG rồi lưu lại thành PNG: bước nhảy ở biên khối 8 điểm lớn hơn chỗ khác */
+  function blocky({ width: w, height: h, data: p }) {
+    if (w < 64 || h < 64) return 1; const X = new Float64Array(8), Y = new Float64Array(8), L = (x, y) => p[4 * (y * w + x) + 1]
+    for (let y = 0; y < h - 1; y += 1) for (let x = 0; x < w - 1; x += 1) { const v = L(x, y); X[x & 7] += Math.min(24, Math.abs(L(x + 1, y) - v)); Y[y & 7] += Math.min(24, Math.abs(L(x, y + 1) - v)) }
+    const k = w * h / 8, f = A => { const M = [...A].map(v => v / k), S = M.slice().sort((a, b) => a - b); return M[7] / ((S[3] + S[4]) / 2 + .15) }
+    return (f(X) + f(Y)) / 2
+  }
+  /* img: ảnh hoặc một mảng ở giữa ảnh, cắt ở tọa độ chia hết cho 8. Không đoán ảnh scan và ảnh chụp vì dễ nhầm */
+  async function guess(file, img) {
+    const b = new Uint8Array(await file.slice(0, 262144).arrayBuffer()), q = jpegQ(b), lossy = b[0] === 82 && b[8] === 87 && String.fromCharCode(...b.slice(12, 16)) === 'VP8 ', p = img.data
+    let gray = 0, edge = 0, n = 0; for (let i = 0; i < p.length; i += 4 * 7) { if (p[i + 3] < 128) continue; const a = p[i], c = p[i + 1], d = p[i + 2]; n++; if (Math.max(a, c, d) - Math.min(a, c, d) <= 12) { gray++; if (c > 225 || c < 40) edge++ } }
+    const k = q ? 0 : blocky(img), noise = q ? (q >= 95 ? 0 : q >= 78 ? 1 : q >= 45 ? 2 : 3) : k > 1.25 ? 3 : k > 1.12 ? 2 : lossy ? 1 : 0
+    return { profile: n && gray / n > .97 && edge / n > .4 ? 'ink' : 'art', noise, q }
   }
 
   function create(base) {
@@ -75,9 +103,12 @@
       return P
     }
 
-    async function pick({ scale, quality, noise }) {
-      const L = (await getManifest()).models.filter(m => m.status === 'test-approved' && m.scale === scale && (m.noise === 'noise0') === !!noise)
-      const m = L.find(m => m.quality === quality) || L.find(m => m.quality === 'best') || L[0]; if (!m) throw Error('Chưa có model cho lựa chọn này'); return m
+    async function pick({ scale, quality, noise, profile }) {
+      const style = profile === 'scan' || profile === 'photo' ? profile : 'art', want = Math.min(3, Math.max(0, +noise || 0))
+      const all = (await getManifest()).models.filter(m => m.status === 'test-approved' && m.scale === scale && (m.style || 'art') === style)
+      // Bản dựng thiếu đúng mức khử nhiễu này thì lấy mức gần nhất
+      const near = Math.min(...all.map(m => Math.abs(m.level - want))), L = all.filter(m => Math.abs(m.level - want) === near)
+      const m = L.find(m => m.quality === quality) || L.find(m => m.quality === 'best') || L.find(m => m.quality === 'art') || L[0]; if (!m) throw Error('Chưa có model cho lựa chọn này'); return m
     }
     /* Ước tính trước khi chạy: số ô, kích thước ra, có vượt giới hạn máy không */
     async function plan(w, h, opt) {
@@ -162,12 +193,22 @@
         }
       } finally { if (job === J) job = null }
     }
+    /* Thử một vùng: chạy AI trên phần r = {x, y, w, h} kèm viền xung quanh, trả về đúng phần đó đã phóng */
+    const RIM = 16
+    async function trySize(opt) { const m = await pick(opt), T = m.tile[device().small ? 0 : 1], c = T - 2 * m.pad; return 2 * c - OVER - 2 * RIM }
+    async function sample(img, r, opt) {
+      const x0 = Math.max(0, r.x - RIM), y0 = Math.max(0, r.y - RIM), x1 = Math.min(img.width, r.x + r.w + RIM), y1 = Math.min(img.height, r.y + r.h + RIM), w = x1 - x0, c = new ImageData(w, y1 - y0)
+      for (let y = y0; y < y1; y++) c.data.set(img.data.subarray(4 * (y * img.width + x0), 4 * (y * img.width + x1)), 4 * (y - y0) * w)
+      const res = await run(c, { ...opt, onTile: null }), s = res.model.scale, o = new ImageData(r.w * s, r.h * s), sx = (r.x - x0) * s, sy = (r.y - y0) * s
+      for (let y = 0; y < o.height; y++) o.data.set(res.out.data.subarray(4 * ((y + sy) * res.out.width + sx), 4 * ((y + sy) * res.out.width + sx + o.width)), 4 * y * o.width)
+      return { ...res, out: o }
+    }
     return {
-      base, device, plan, run, models: async () => (await getManifest()).models, busy: () => !!job,
+      base, device, plan, run, sample, trySize, models: async () => (await getManifest()).models, busy: () => !!job,
       cancel() { job?.abort(); kill() }, dispose() { job?.abort(); kill() },
       async cached(opt) { try { const m = await pick(opt), c = await caches.open(CACHE); return !!(await c.match(base + m.file + '?sha=' + m.sha256.slice(0, 16))) } catch (e) { return false } },
       clearCache: () => caches.delete(CACHE)
     }
   }
-  window.KUEngine = { create, device, Cancelled }
+  window.KUEngine = { create, device, guess, jpegQ, Cancelled }
 })()

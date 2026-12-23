@@ -1,6 +1,6 @@
 Kenrori Upscaler dùng các phần mềm và model sau. Danh sách tệp, nguồn và mã SHA-256 nằm ở models.lock.json.
 
-1. Model Swin UNet Art 2x, 4x và CUNet Art 2x, tác giả nagadomi, giấy phép MIT (xem WAIFU-LICENSE).
+1. Model Swin UNet Art, Swin UNet Art Scan, Swin UNet Photo (2x, 4x, các mức khử nhiễu) và CUNet Art 2x, tác giả nagadomi, giấy phép MIT (xem WAIFU-LICENSE).
    https://github.com/nagadomi/nunif, bản phát hành 0.0.0, tệp waifu2x_onnx_models_20250502.zip
 2. Model Swin UNet V3 Art 2x, tác giả nagadomi, giấy phép MIT.
    https://unlimited.waifu2x.net/models/swin_unet_v3/
