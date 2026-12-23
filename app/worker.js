@@ -1,4 +1,4 @@
-/* Kenrori Upscaler P4 - luồng phụ: chạy AI trên từng ô ảnh và lọc sau khi ghép.
+/* Kenrori Upscaler P5 - luồng phụ: chạy AI trên từng ô ảnh và lọc sau khi ghép.
    Nhận: {type:"init",base,gpu,model,wasm} | {type:"tile",id,data,size,out,gray} | {type:"filter",...} */
 let session = null, ort_ = null
 const bound = (x, n) => Math.min(Math.max(x, 0), n - 1)

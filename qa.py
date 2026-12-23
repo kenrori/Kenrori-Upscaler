@@ -23,6 +23,11 @@ def png(w, h, px):
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
 
 noise = lambda x, y: ((x * 37 + y * 11) % 256, (x * 5 + y * 53) % 256, (x * y) % 256, 255)
+def halftone(x, y):  # màu đỏ phủ chấm mực đen nghiêng 45 độ, một nét dọc đen, mép phải trong suốt
+    if x >= 212: return (0, 0, 0, 0)
+    if 107 <= x <= 113: return (12, 10, 10, 255)
+    u, v = ((x + y) / 4.1) % 1 - .5, ((x - y) / 4.1) % 1 - .5
+    return (10, 5, 5, 255) if abs(u) + abs(v) < .42 else (225, 60, 50, 255)
 disc = lambda x, y: (220, 40, 90, 255) if (x - 24) ** 2 + (y - 20) ** 2 < 200 else (0, 0, 0, 0)
 
 with sync_playwright() as pw:
@@ -99,6 +104,17 @@ with sync_playwright() as pw:
         only(p, jpeg(p, 120, 90, q), f'q{q}.jpg'); p.wait_for_timeout(150); assert want in est(), (q, est())
     only(p, png(160, 120, lambda x, y: (0, 0, 0, 255) if (x // 6 + y // 9) % 5 == 0 else (255, 255, 255, 255)), 'manga.png'); p.wait_for_timeout(150); assert 'Manga, chữ' in est(), est()
     print('Tự chọn mức khử nhiễu và loại ảnh: đạt')
+
+    # Lưới chấm: tự nhận ra, xóa được chấm mà giữ màu, giữ nét và giữ nền trong suốt; ảnh thường và manga đen trắng thì để yên
+    choose(p, 'noise', 0); only(p, png(220, 180, halftone), 'chấm.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' in est(), est()
+    choose(p, 'dots', 0); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(); choose(p, 'dots', 'auto')
+    m = run(p); print('Ảnh có chấm:', m); assert m.startswith('Xong')
+    look = """()=>{const c=document.querySelector('[data-r=after]'),W=c.width,d=c.getContext('2d').getImageData(0,0,W,c.height).data,s=W/220,A=[0,0,0];let n=0,v=0,q=0;for(let y=20*s;y<150*s;y++)for(let x=20*s;x<90*s;x++){const i=4*(y*W+x),l=(d[i]+d[i+1]+d[i+2])/3;for(let k=0;k<3;k++)A[k]+=d[i+k];v+=l;q+=l*l;n++}
+      const at=(x,y)=>[...d.slice(4*(y*s*W+x*s),4*(y*s*W+x*s)+4)];return {mau:A.map(a=>Math.round(a/n)),gon:+Math.sqrt(q/n-(v/n)**2).toFixed(1),net:at(110,90),trong:at(216,90)[3]}}"""
+    a = p.evaluate(look); choose(p, 'dots', 0); run(p); b = p.evaluate(look); print('Xóa chấm:', a, '| giữ chấm:', b)
+    assert a['gon'] < 4 < 25 < b['gon'] and max(abs(x - y) for x, y in zip(a['mau'], b['mau'])) < 12 and max(a['net'][:3]) < 70 and a['trong'] == 0; choose(p, 'dots', 'auto')
+    only(p, png(220, 180, lambda x, y: (*[halftone(x, y)[0]] * 3, 255)), 'manga chấm.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est()
+    only(p, png(41, 31, noise), 'e.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est(); choose(p, 'noise', 'auto')
 
     # Nhiều ảnh: tệp hỏng không làm hỏng cả lô, dừng giữa chừng rồi làm tiếp, ZIP đủ ảnh và tên không trùng
     p.locator('.ku-rm').first.click(); A, B = png(41, 31, noise), png(60, 44, noise)

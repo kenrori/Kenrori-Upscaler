@@ -1,0 +1,122 @@
+"""Tự sinh dữ liệu huấn luyện AI xóa chấm. Không dùng ảnh của ai: chỉ hình khối, nét, chữ vẽ bằng mã.
+
+clean() vẽ một tranh sạch kèm mặt nạ nét; screen() phủ lưới chấm lên, giữ nguyên màu trung bình của từng vùng.
+Mọi số ngẫu nhiên đi từ hạt giống nên chạy lại ra đúng dữ liệu cũ.
+"""
+import glob, math
+import numpy as np, torch
+import torch.nn.functional as F
+from PIL import Image, ImageDraw, ImageFont
+
+FONTS = [f for f in sorted(glob.glob('/usr/share/fonts/**/*.[to]tf', recursive=True)) if any(k in f for k in ('DejaVu', 'Liberation', 'Inter-', 'FreeS'))]
+WORDS = 'Đừng ngoảnh lại! Cậu vẫn ổn chứ? Ừ, mình ổn mà. Chạy đi! Không thể nào… HẢ?! RẦM Đợi đã Sư phụ, con về rồi! BOOM What? 123 Ầm ầm'.split()
+
+def cloud(r, n, lo, hi):
+    """Nhiễu mượt nhiều tầng, 0..1"""
+    out = np.zeros((n, n), np.float32); w = 1
+    for k in range(lo, hi):
+        g = Image.fromarray(r.random((2 ** k + 1, 2 ** k + 1)).astype(np.float32))
+        out += w * np.asarray(g.resize((n, n), Image.BICUBIC)); w *= .55
+    out -= out.min(); return out / (out.max() + 1e-6)
+
+def color(r):
+    k = r.random()
+    if k < .15: return np.full(3, r.random() * .12)
+    if k < .3: return np.full(3, 1 - r.random() * .12)
+    if k < .4: return np.full(3, r.random())
+    h, s, v = r.random() * 6, r.random() ** .7, .15 + .85 * r.random()
+    return np.array([v * (1 - s * (1 - np.clip(2 - abs((h - o + 3) % 6 - 3), 0, 1))) for o in (0, 2, 4)])
+
+def curve(r, n, spread=.6):
+    a = r.random(2) * n; ang = r.random() * 6.283; L = (.15 + spread * r.random()) * n; bend = r.normal(0, .9)
+    t = np.linspace(0, 1, 28)[:, None]; b = a + L * np.array([math.cos(ang), math.sin(ang)]); m = (a + b) / 2 + bend * L * .5 * np.array([-math.sin(ang), math.cos(ang)])
+    return (1 - t) ** 2 * a + 2 * t * (1 - t) * m + t * t * b
+
+def stroke(d, pts, w, fill):
+    """Nét thon hai đầu như bút mực"""
+    k = len(pts); u = np.sin(np.linspace(.12, math.pi - .12, k)) * w / 2
+    g = np.gradient(pts, axis=0); g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-6; q = np.stack([-g[:, 1], g[:, 0]], 1) * u[:, None]
+    d.polygon([tuple(p) for p in np.concatenate([pts + q, (pts - q)[::-1]])], fill=fill)
+
+def blob(r, n):
+    k = int(r.integers(5, 14)); c = r.random(2) * n; R = n * (.05 + .35 * r.random() ** 1.5); a = np.sort(r.random(k) * 6.283); rr = R * (1 - r.random() * .8 * r.random(k))
+    P = c + np.stack([np.cos(a) * rr, np.sin(a) * rr], 1)
+    if r.random() < .6:
+        # làm cong đường viền bằng cắt góc (Chaikin)
+        for _ in range(3): Q = np.roll(P, -1, 0); P = np.stack([.75 * P + .25 * Q, .25 * P + .75 * Q], 1).reshape(-1, 2)
+    return P
+
+def clean(seed, n=384):
+    r = np.random.default_rng(seed); S = 2; N = n * S
+    c1, c2 = color(r), color(r); t = cloud(r, N, 1, int(r.integers(3, 8)))[..., None]; img = c1 * (1 - t) + c2 * t
+    lines = Image.new('L', (N, N), 0)
+    for _ in range(int(r.integers(6, 34))):
+        P = blob(r, N); m = Image.new('L', (N, N), 0); ImageDraw.Draw(m).polygon([tuple(p) for p in P], fill=255); M = np.asarray(m, np.float32)[..., None] / 255
+        a = color(r); k = r.random()
+        if k < .4: fill = a
+        else:
+            b = a * (.3 + .6 * r.random()) if r.random() < .6 else color(r)
+            if k < .75: th = r.random() * 6.283; yy, xx = np.mgrid[0:N, 0:N] / N; g = np.clip((np.cos(th) * (xx - P[:, 0].mean() / N) + np.sin(th) * (yy - P[:, 1].mean() / N)) * (1 + 6 * r.random()) + .5, 0, 1)
+            else: g = cloud(r, N, 2, int(r.integers(4, 8)))
+            fill = a * (1 - g[..., None]) + b * g[..., None]
+        img = img * (1 - M) + fill * M
+        if r.random() < .7:
+            w = max(2, int(S * (.8 + 3.2 * r.random() ** 2))); Q = [tuple(p) for p in np.concatenate([P, P[:2]])]
+            lines.paste(0, mask=m); ImageDraw.Draw(lines).line(Q, fill=255, width=w, joint='curve')
+        else: lines.paste(0, mask=m)
+    d = ImageDraw.Draw(lines)
+    for _ in range(int(r.integers(0, 5))):  # lọn tóc: nhiều nét gần song song
+        P = curve(r, N); w = S * (.7 + 2.5 * r.random())
+        for _ in range(int(r.integers(3, 16))): stroke(d, P + r.normal(0, N * .03, 2) + np.linspace(0, 1, 28)[:, None] * r.normal(0, N * .05, 2), w * (.6 + .8 * r.random()), 255)
+    for _ in range(int(r.integers(0, 12))): stroke(d, curve(r, N, .3), S * (.7 + 4 * r.random() ** 2), 255)
+    img = img * (1 - np.asarray(lines, np.float32)[..., None] / 255 * (1 - (0 if r.random() < .8 else color(r) * .35)))
+    top = Image.new('L', (N, N), 0); d = ImageDraw.Draw(top)
+    if r.random() < .45:
+        for _ in range(int(r.integers(1, 5))):
+            s = ' '.join(r.choice(WORDS, int(r.integers(1, 4)))); f = ImageFont.truetype(FONTS[int(r.integers(len(FONTS)))], int(S * (9 + 30 * r.random() ** 2))); p = tuple(r.random(2) * N * .8); b = d.textbbox(p, s, font=f)
+            if r.random() < .6: q = S * 8; ov = Image.new('L', (N, N), 0); ImageDraw.Draw(ov).ellipse((b[0] - q * 2, b[1] - q, b[2] + q * 2, b[3] + q), fill=255); O = np.asarray(ov, np.float32)[..., None] / 255; img = img * (1 - O) + O; lines = Image.fromarray(np.maximum(np.asarray(lines), np.asarray(ov))); inv = 0
+            else: inv = int(r.random() < .4)
+            t = Image.new('L', (N, N), 0); ImageDraw.Draw(t).text(p, s, font=f, fill=255); T = np.asarray(t, np.float32)[..., None] / 255; img = img * (1 - T) + inv * T; lines = Image.fromarray(np.maximum(np.asarray(lines), np.asarray(t)))
+    for _ in range(int(r.integers(0, 4))):  # nét trắng: ruy băng, tia sáng
+        t = Image.new('L', (N, N), 0); stroke(ImageDraw.Draw(t), curve(r, N, .4), S * (1 + 7 * r.random()), 255); T = np.asarray(t, np.float32)[..., None] / 255; img = img * (1 - T) + (1 - .1 * r.random()) * T; lines = Image.fromarray(np.maximum(np.asarray(lines), np.asarray(t)))
+    down = lambda a: a.reshape(n, S, n, S, -1).mean((1, 3))
+    return (np.concatenate([down(np.clip(img, 0, 1)), down(np.asarray(lines, np.float32)[..., None] / 255)], 2) * 255 + .5).astype(np.uint8)
+
+def bayer(k):
+    m = np.zeros((1, 1))
+    for _ in range(k): m = np.block([[4 * m, 4 * m + 2], [4 * m + 3, 4 * m + 1]])
+    return torch.tensor((m + .5) / m.size, dtype=torch.float32)
+
+def threshold(g, h, w, U):
+    """Ma trận ngưỡng phân bố đều 0..1: chấm tròn nghiêng, kẻ sọc hoặc Bayer"""
+    k = U()
+    if k < .16:
+        m = bayer(1 + int(U() * 3)); z = 1 + int(U() ** 2 * 3); m = m.repeat_interleave(z, 0).repeat_interleave(z, 1); return m.repeat(h // m.shape[0] + 1, w // m.shape[1] + 1)[:h, :w]
+    p = 2.4 + 8.6 * U() ** 1.8; a = math.pi / 4 if U() < .5 else U() * math.pi; y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij')
+    u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p, (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p
+    s = torch.cos(u) if k > .93 else (torch.cos(u) + torch.cos(v)) / 2
+    q = torch.quantile(s.flatten()[::max(1, h * w // 4000)], torch.linspace(0, 1, 65)); i = torch.bucketize(s.contiguous(), q[1:-1].contiguous()); return ((i + ((s - q[i]) / (q[i + 1] - q[i] + 1e-6)).clamp(0, 1)) / 64).clamp(.004, .996)
+
+def screen(I, L, U):
+    """I: 3xHxW sạch, L: mặt nạ nét. Trả ảnh đã phủ chấm (trung bình vùng vẫn bằng I)."""
+    _, h, w = I.shape; soft = 60 if U() < .5 else 3 + 9 * U()
+    dot = lambda t: ((t - threshold(None, h, w, U)) * soft + .5).clamp(0, 1) * (t > .02) + 0
+    k = U()
+    if k < .6:      # chấm mực đen phủ trên màu, kiểu tô màu lên manga
+        ink = torch.zeros(3, 1, 1) if U() < .7 else (I.mean((1, 2)) * .5 * U())[:, None, None]
+        room = (1 - ((I - ink) / (1 - ink)).amax(0)).clamp(0, 1); amt = (.35 + .65 * U()) * torch.ones(h, w)
+        if U() < .5: amt = (amt * (.3 + F.interpolate(torch.rand(1, 1, 3, 3, generator=GEN), (h, w), mode='bicubic')[0, 0])).clamp(0, 1)
+        t = (room * amt).clamp(0, .97); base = ((I - ink * t) / (1 - t)).clamp(0, 1); D = dot(t); O = base * (1 - D) + ink * D
+    elif k < .8:    # hai tông gần nhau đan nhau
+        t = .2 + .6 * U(); amp = .15 + .6 * U(); room = torch.minimum(I / (1 - t), (1 - I) / t).amin(0) if U() < .5 else torch.full((h, w), amp)
+        d = room.clamp(max=amp); D = dot(torch.full((h, w), t)); O = (I + d * t - d * D).clamp(0, 1)
+    elif k < .92:   # in bốn màu: mỗi kênh một lưới
+        O = torch.stack([1 - dot(1 - c) for c in I])
+    else:           # đen trắng
+        g = I.mean(0); O = (1 - dot(1 - g)).expand(3, h, w); return O, g.expand(3, h, w)
+    if U() < .6: M = (L * 1.5).clamp(0, 1); O = O * (1 - M) + I * M     # nét vẽ đè lên trên chấm
+    if U() < .45:   # chỉ một phần tranh có chấm
+        z = F.interpolate(torch.rand(1, 1, 4, 4, generator=GEN), (h, w), mode='bicubic')[0, 0]; M = (z > .35 + .3 * U()).float(); O = O * M + I * (1 - M)
+    return O, I
+
+GEN = torch.Generator()

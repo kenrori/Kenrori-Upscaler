@@ -1,4 +1,4 @@
-/* Kenrori Upscaler P4 - giao diện, gắn được vào trang bất kỳ.
+/* Kenrori Upscaler P5 - giao diện, gắn được vào trang bất kỳ.
    KUpscaler.mount(el, { base, onSend(blob, tên), sendLabel, onSendAll([{ blob, name }]) }) -> { open(file), openAll(files), busy(), dispose() } */
 (() => {
   const P = {
@@ -41,7 +41,7 @@
 <ul class="ku-list" data-r="list" aria-label="Danh sách ảnh"></ul>
 <label class="ku-row ku-cmp" data-r="cmpw" hidden><input type="checkbox" data-r="cmp"> <span></span></label>
 <p class="ku-hint" data-r="hint"></p></div>
-<div class="ku-set" hidden>${seg('scale', 'Phóng to', [['2', '2 lần'], ['4', '4 lần']])}${seg('profile', 'Loại ảnh', Object.entries(KIND).map(([k, l]) => [k, l, k]), 'kind')}${seg('noise', 'Khử nhiễu', [['auto', 'Tự chọn'], ['0', 'Không'], ['1', 'Nhẹ'], ['2', 'Vừa'], ['3', 'Mạnh']], 'lv')}${seg('quality', 'Ưu tiên', [['best', 'Đẹp nhất'], ['lite', 'Nhẹ máy']])}
+<div class="ku-set" hidden>${seg('scale', 'Phóng to', [['2', '2 lần'], ['4', '4 lần']])}${seg('profile', 'Loại ảnh', Object.entries(KIND).map(([k, l]) => [k, l, k]), 'kind')}${seg('noise', 'Khử nhiễu', [['auto', 'Tự chọn'], ['0', 'Không'], ['1', 'Nhẹ'], ['2', 'Vừa'], ['3', 'Mạnh']], 'lv')}${seg('dots', 'Lưới chấm', [['auto', 'Tự chọn'], ['0', 'Giữ lại'], ['1', 'Xóa chấm']])}${seg('quality', 'Ưu tiên', [['best', 'Đẹp nhất'], ['lite', 'Nhẹ máy']])}
 <details><summary>Tùy chọn thêm</summary><div class="ku-f"><label>Chạy bằng<select data-r="backend"><option value="auto">Tự động (thử card đồ họa trước)</option><option value="cpu">Chỉ dùng CPU</option></select></label></div><div class="ku-f" data-r="v3w"><label>AI vẽ tranh ở mức Đẹp nhất<select data-r="best"><option value="best">Swin UNet V3, mới hơn</option><option value="art">Swin UNet Art, bản ổn định</option></select></label></div><button type="button" class="ku-lnk" data-a="clear">Xóa AI đã tải khỏi máy</button></details>
 <p class="ku-est" data-r="est"></p><div class="ku-acts"><button type="button" class="ku-btn" data-a="try">${ic('look')}<span>Thử một vùng</span></button><button type="button" class="ku-btn pri ku-go" data-a="run">${ic('bolt')}<span>Phóng ảnh</span></button></div>
 <div class="ku-pr" data-r="pr" hidden><progress max="1" value="0"></progress></div><div class="ku-msg" data-r="msg" role="status" aria-live="polite"></div>
@@ -49,7 +49,7 @@
 <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" multiple hidden data-r="file"></div>`
     const root = el.firstElementChild, $ = r => root.querySelector(`[data-r="${r}"]`), A = a => root.querySelector(`[data-a="${a}"]`)
     const before = $('before'), after = $('after'), prev = $('prev'), stage = $('stage'), msg = $('msg'), pr = $('pr'), bar = pr.firstElementChild
-    const S = { scale: 2, profile: 'auto', noise: 'auto', quality: dev.small ? 'lite' : 'best', fmt: 'png', ...(ls.get('set4') || {}) }
+    const S = { scale: 2, profile: 'auto', noise: 'auto', dots: 'auto', quality: dev.small ? 'lite' : 'best', fmt: 'png', ...(ls.get('set4') || {}) }
     let items = [], cur = null, nid = 0, seq = 0, busy = '', halt = false, live = null, held = null, shown = null, z = 1, tx = 0, ty = 0, dead = false, tried = null
     $('fmt').value = S.fmt
     E.models().then(L => { $('v3w').hidden = !L.some(m => m.file.startsWith('v3-')); sync() }, () => { })
@@ -57,9 +57,11 @@
     // Thiết lập thật của một ảnh: "Tự chọn" thì lấy theo ảnh đó
     const cfg = it => {
       const g = it?.auto || { profile: 'art', noise: 0 }, profile = S.profile === 'auto' ? g.profile : S.profile, noise = S.noise === 'auto' ? (profile === 'scan' ? Math.max(2, g.noise) : g.noise) : +S.noise, lite = S.quality === 'lite' && S.scale === 2 && profile !== 'scan' && profile !== 'photo'
-      return { scale: S.scale, profile: profile === 'art' && noise > 1 && g.q ? 'jpeg' : profile, noise, quality: lite ? 'lite' : $('best').value, backend: $('backend').value }
+      // Chấm trong manga đen trắng là nét vẽ của tác giả, chỉ xóa khi người dùng chọn
+      const dots = S.dots === 'auto' ? !!g.dots && profile !== 'ink' : S.dots === '1'
+      return { scale: S.scale, ...(dots ? { dots } : {}), profile: profile === 'art' && noise > 1 && g.q ? 'jpeg' : profile, noise, quality: lite ? 'lite' : $('best').value, backend: $('backend').value }
     }
-    const keyOf = it => { const { backend, ...c } = cfg(it); return JSON.stringify(c) }, tag = c => `${KIND[c.profile === 'jpeg' ? 'art' : c.profile]}, ${LV[c.noise]}`
+    const keyOf = it => { const { backend, ...c } = cfg(it); return JSON.stringify(c) }, tag = c => `${KIND[c.profile === 'jpeg' ? 'art' : c.profile]}, ${LV[c.noise]}${c.dots ? ', xóa lưới chấm' : ''}`, cost = p => speed(p.model) * p.tiles + (p.dots ? speed(p.dots.model) * p.dots.tiles : 0)
     const speed = m => (ls.get('speed') || {})[m.id.replace(/-n\d$/, '')] || 0, learn = (m, s) => { const o = ls.get('speed') || {}; o[m.id.replace(/-n\d$/, '')] = s; ls.set('speed', o) }
 
     /* ---- khung xem: kéo vạch, phóng to, kéo ảnh ---- */
@@ -102,14 +104,14 @@
       try {
         const L = []; for (const it of G) L.push([it, await E.plan(it.w, it.h, cfg(it))])
         const me = await E.plan(cur.w, cur.h, cfg(cur)), side = await E.trySize(cfg(cur)); if (dead || my !== syn) return
-        const good = L.filter(([, p]) => !p.tooBig), big = L.length - good.length, ms = [...new Map(good.map(([, p]) => [p.model.id, p.model])).values()], need = []
-        for (const m of ms) if (!await E.cached({ scale: m.scale, quality: m.quality, noise: m.level ?? 0, profile: m.style })) need.push(m)
+        const good = L.filter(([, p]) => !p.tooBig), big = L.length - good.length, ms = [...new Map(good.flatMap(([, p]) => [p.model, ...(p.dots ? [p.dots.model] : [])]).map(m => [m.id, m])).values()], need = []
+        for (const m of ms) if (!await E.cached(m)) need.push(m)
         if (dead || my !== syn) return
         $('dim').textContent = `${N(cur.w)} × ${N(cur.h)} → ${N(me.width)} × ${N(me.height)}`; tr.disabled = cur.w <= side && cur.h <= side
         go.disabled = !busy && !good.length; est.classList.toggle('bad', !good.length)
         if (!good.length) { est.textContent = `${items.length > 1 ? 'Các ảnh này' : 'Ảnh này'} quá lớn để phóng ${S.scale} lần trên máy này. Tối đa khoảng ${(me.maxIn / 1e6).toFixed(1).replace('.', ',')} triệu điểm ảnh${S.scale === 4 ? ', hoặc chọn 2 lần' : ''}.`; return }
         if (fin) return
-        const many = items.length > 1, secs = good.every(([, p]) => speed(p.model)) ? good.reduce((a, [, p]) => a + speed(p.model) * p.tiles, 0) : 0, c = cfg(cur), pickd = S.profile === 'auto' || S.noise === 'auto'
+        const many = items.length > 1, secs = good.every(([, p]) => speed(p.model)) ? good.reduce((a, [, p]) => a + cost(p), 0) : 0, c = cfg(cur), pickd = S.profile === 'auto' || S.noise === 'auto' || S.dots === 'auto' && c.dots
         est.innerHTML = [pickd ? `${many ? 'Ảnh này' : 'Tự chọn'}: <b>${tag(c)}</b>${S.noise === 'auto' && cur.auto.q ? `, vì là JPG chất lượng ${cur.auto.q}` : ''}.${S.profile === 'auto' && c.profile !== 'ink' ? ' Ảnh chụp và ảnh scan thì bạn chọn tay.' : ''}<br>` : '', secs ? `${many ? `${N(good.length)} ảnh mất khoảng` : 'Khoảng'} <b>${time(secs)}</b> trên máy này.` : `${many ? `${N(good.length)} ảnh, chia` : 'Chia'} thành <b>${N(good.reduce((a, [, p]) => a + p.tiles, 0))}</b> ô.`, need.length ? `Cần tải AI <b>${MB(need.reduce((a, m) => a + m.bytes, 11.2e6))}</b> trong lần đầu.` : 'AI đã có sẵn trên máy.', big ? `<b>${N(big)}</b> ảnh quá lớn, sẽ bỏ qua.` : ''].filter(Boolean).join(' ')
       } catch (e) { est.textContent = 'Không đọc được danh sách AI. Kiểm tra mạng rồi tải lại trang.'; est.classList.add('bad'); go.disabled = true }
     }
@@ -178,15 +180,15 @@
         if (halt || dead) break
         const was = it.st, L = live = { it, out: null, ctx: null }; it.st = 'run'; it.err = ''; if (it.blob) it.old = it.blob
         if (follow && cur !== it) await select(it); else if (shown === it) { draw(after, before); $('cmp').checked = false; prev.hidden = true; before.hidden = false; $('cmpw').hidden = true }
-        tags(); list(); const seen = cur; let t0 = 0; const head = J.length > 1 ? `Ảnh ${N(n + 1)} / ${N(J.length)}. ` : ''
+        tags(); list(); const seen = cur; let t0 = 0, dots = false; const head = J.length > 1 ? `Ảnh ${N(n + 1)} / ${N(J.length)}. ` : ''
         try {
           const res = await E.run(await pixels(it), {
             ...c, ...loads,
-            onStage: (s, gpu) => { if (s === 'run') t0 = performance.now(); if (s === 'filter') { bar.removeAttribute('value'); say(head + 'Đang chỉnh nét lần cuối…') } if (s === 'retry') { retry(gpu); L.out = L.ctx = null } },
+            onStage: (s, gpu) => { dots = s === 'dots' || dots && s !== 'run'; if (s === 'run') t0 = performance.now(); if (s === 'filter') { bar.removeAttribute('value'); say(head + 'Đang chỉnh nét lần cuối…') } if (s === 'retry') { retry(gpu); L.out = L.ctx = null } },
             onTile: (out, x, y, w, h) => { L.out = out; if (cur !== it || dead) { L.ctx = null; return } if (!L.ctx) { after.width = out.width; after.height = out.height; L.ctx = after.getContext('2d'); L.ctx.drawImage(before, 0, 0, out.width, out.height); L.ctx.putImageData(out, 0, 0, 0, 0, w + x, h + y) } L.ctx.putImageData(out, 0, 0, x, y, w, h) },
-            onProgress: (d, t, ms) => { const rest = J.slice(n + 1).reduce((a, j) => a + (speed(j.p.model) || (d ? (performance.now() - t0) / 1000 / d : 0)) * j.p.tiles, 0), f = t ? d / t : 1; bar.max = Math.max(1, total); bar.value = past + f * p.tiles; bit(f); say(head + (d ? `Xong ${N(d)} / ${N(t)} ô${ms ? `, còn khoảng ${time(ms / 1000 + rest)}` : ''}` : 'Đang chạy AI…')) }
+            onProgress: (d, t, ms) => { if (dots) { bar.max = Math.max(1, t); bar.value = d; return say(head + `Đang xóa lưới chấm, ${N(d)} / ${N(t)} ô`) } const rest = J.slice(n + 1).reduce((a, j) => a + (speed(j.p.model) || (d ? (performance.now() - t0) / 1000 / d : 0)) * j.p.tiles, 0), f = t ? d / t : 1; bar.max = Math.max(1, total); bar.value = past + f * p.tiles; bit(f); say(head + (d ? `Xong ${N(d)} / ${N(t)} ô${ms ? `, còn khoảng ${time(ms / 1000 + rest)}` : ''}` : 'Đang chạy AI…')) }
           })
-          if (dead) return; past += p.tiles; learn(res.model, (performance.now() - t0) / 1000 / p.tiles); last = res; live = null
+          if (dead) return; past += p.tiles; learn(res.model, (performance.now() - t0) / 1000 / p.tiles); last = res; live = null; if (res.dots) learn(res.dots.model, res.dots.ms / 1000 / res.dots.tiles)
           if (cur === it) { after.width = res.out.width; after.height = res.out.height; after.getContext('2d').putImageData(res.out, 0, 0); held = it; it.blob = null }
           else { const o = document.createElement('canvas'); o.width = res.out.width; o.height = res.out.height; o.getContext('2d').putImageData(res.out, 0, 0); it.blob = await toBlob(o, 'image/png') }
           it.st = 'done'; it.key = k; ok++; if (J.length > 1 && held) await keep()
@@ -223,7 +225,7 @@
       const lock = await begin('try'), box = e => { e.style.cssText = `--l:${r.x / it.w * 100}%;--t:${r.y / it.h * 100}%;--w:${r.w / it.w * 100}%;--h:${r.h / it.h * 100}%`; e.hidden = false }
       box($('tbox')); if (z <= 1.05 || r !== old?.r) { z = Math.max(1, Math.min(24, .86 / Math.max(w / it.w, h / it.h))); tx = stage.clientWidth / 2 - (r.x + w / 2) / it.w * stage.clientWidth * z; ty = stage.clientHeight / 2 - (r.y + h / 2) / it.h * stage.clientHeight * z; view(); split(50) }
       try {
-        const t = performance.now(), res = await E.sample(before.getContext('2d').getImageData(0, 0, it.w, it.h), r, { ...c, ...loads, onStage: (s, g) => { if (s === 'run') say('Đang thử…'); if (s === 'retry') retry(g) }, onProgress: (d, n) => { bar.max = Math.max(1, n); bar.value = d } })
+        const t = performance.now(), res = await E.sample(before.getContext('2d').getImageData(0, 0, it.w, it.h), r, { ...c, ...loads, onStage: (s, g) => { if (s === 'dots') say('Đang xóa lưới chấm…'); if (s === 'run') say('Đang thử…'); if (s === 'retry') retry(g) }, onProgress: (d, n) => { bar.max = Math.max(1, n); bar.value = d } })
         if (dead || cur !== it) return; const cv = document.createElement('canvas'); cv.width = res.out.width; cv.height = res.out.height; cv.getContext('2d').putImageData(res.out, 0, 0)
         const now = `Thử: ${tag(c)}${c.quality === 'lite' ? ', nhẹ máy' : ''}`, same = old && old.r === r && old.now !== now
         if (same) { $('told').replaceChildren(old.cv); box($('told')) } else { $('told').replaceChildren(); $('told').hidden = true }

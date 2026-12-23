@@ -20,6 +20,7 @@ def build():
         for scale in (2, 4):
             for level in range(4):
                 if not any((m['style'], m['scale'], m['level']) == (style, scale, level) for m in have): sys.exit(f'Không còn model {style} {scale}x mức {level}')
+    if not any(m['style'] == 'dots' for m in have): sys.exit('Thiếu AI xóa lưới chấm')
     lock['models'] = have
     for name in KEEP: shutil.copy(app / name, dist / name)
     for name, sha in lock['runtimeFiles'].items():
