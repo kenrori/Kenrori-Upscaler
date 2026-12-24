@@ -13,15 +13,15 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 - Mã huấn luyện trong `train/`: tranh tự vẽ, tranh thật có quyền dùng, nhiều kiểu hỏng ảnh.
 - Mã AI gộp vừa xóa chấm vừa phóng 4 lần (`train/merge.py`), đề thi với waifu2x và Real-ESRGAN (`train/exam.py`), sổ Google Colab (`train/colab.ipynb`).
 
-Điểm P5 trên `train/exam.py`, phóng 4 lần, 7 trang tập 16 của Pepper&Carrot (AI chưa học), chạy bằng CPU. waifu2x (bản 02/05/2025, chưa có V3) và Real-ESRGAN (anime_6B, x4plus) được lấy thiết lập tốt nhất trên từng ảnh và từng thước đo, kể cả làm mờ chấm trước. Kenrori chỉ dùng một thiết lập và được báo trước ảnh nào có chấm.
+Điểm P5 trên `train/exam.py`, phóng 4 lần, 7 trang tập 16 của Pepper&Carrot (AI chưa học), chạy bằng CPU. waifu2x (bản 02/05/2025 và V3, V3 chỉ có 2 lần nên chạy hai lượt) và Real-ESRGAN (anime_6B, x4plus) được lấy thiết lập tốt nhất trên từng ảnh và từng thước đo, kể cả làm mờ chấm trước. Kenrori chỉ dùng một thiết lập và được báo trước ảnh nào có chấm.
 
 | Kiểu ảnh | PSNR: waifu2x / Real-ESRGAN / Kenrori | LPIPS (thấp là tốt) |
 | --- | --- | --- |
 | Sạch | 25,04 / 21,93 / 25,04 | 0,200 / 0,207 / 0,212 |
-| Răng cưa | 19,02 / 19,54 / 18,69 | 0,288 / 0,270 / 0,306 |
-| JPG nát | 21,63 / 20,42 / 21,56 | 0,396 / 0,283 / 0,464 |
+| Răng cưa | 19,29 / 19,54 / 18,69 | 0,288 / 0,270 / 0,306 |
+| JPG nát | 21,73 / 20,42 / 21,56 | 0,396 / 0,283 / 0,464 |
 | Nhòe và hạt | 20,91 / 20,54 / 20,55 | 0,484 / 0,344 / 0,605 |
-| Chấm nhỏ | 17,78 / 17,29 / **18,79** | 0,560 / 0,443 / 0,620 |
+| Chấm nhỏ | 17,80 / 17,29 / **18,79** | 0,560 / 0,443 / 0,620 |
 | Chấm to và JPG | 18,24 / 17,87 / **19,20** | 0,627 / 0,516 / 0,657 |
 
 Đọc bảng: ở ảnh có chấm, Kenrori trung thành với tranh gốc nhất nhưng còn mềm. Ở ảnh không chấm, Kenrori dùng chính model waifu2x nên chưa hơn. Chưa được nói là đã vượt cả hai.
@@ -29,7 +29,6 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 Còn dở ở P5:
 
 - AI gộp mới chạy thử vài bước, chưa học thật. Đây là chỗ để hơn về độ nét. Sổ Colab chưa chạy trên máy có card đồ họa.
-- Chưa so với waifu2x V3 vì nơi chạy bị chặn `unlimited.waifu2x.net`.
 - Xóa chấm còn để lại vài sọc chéo mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
 
 Số đo máy thật đầu tiên, do chủ dự án chạy bản P4 trên máy có card đồ họa: ảnh 1.394 x 1.206 phóng 4 lần mất 58 giây.
@@ -60,9 +59,8 @@ Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh gi�
 
 Làm trên nhánh riêng, mỗi mốc có kiểm thử và ghi rõ phần chưa xác minh. Không giả lập kết quả kiểm thử phần cứng.
 
-1. So P5 với waifu2x V3 khi nơi chạy mở được `unlimited.waifu2x.net`.
-2. Học AI gộp, không cho học tập 16 của Pepper&Carrot vì đó là đề thi. Thử bằng CPU trước, thấy hơn thì học bằng card đồ họa. Chỉ đưa vào web khi hơn cả hai đối thủ trên đề thi và không ngả màu.
-3. Kho web `kenrori/Kenrori`, tệp `js/cong-cu.js`: cho mục `phong-anh` nhận nhiều tệp (`many: true`), gọi `cur.openAll(files)` nếu có, không thì `cur.open(files[0])`, và truyền `onSendAll` để chuyển cả lô sang công cụ nén ảnh. Làm bằng PR riêng ở kho đó, thêm ca kiểm thử vào `tests/tools.spec.cjs`.
-4. Đo trên máy thật: Android Chrome và Brave, iPhone Safari, PC có card đồ họa. Ghi thời gian, RAM, có chuyển sang CPU hay không.
-5. Đối chiếu mù 120 ảnh có quyền dùng: manga Việt, manga Nhật, manhwa, anime, bìa scan, game CG. Đổi vị trí A/B ngẫu nhiên, ít nhất ba người chấm. Không dùng PSNR để suy ra chất lượng đọc.
-6. Dùng khi mất mạng (PWA), giới hạn dung lượng cất trong máy.
+1. Học AI gộp, không cho học tập 16 của Pepper&Carrot vì đó là đề thi. Thử bằng CPU trước, thấy hơn thì học bằng card đồ họa. Chỉ đưa vào web khi hơn cả hai đối thủ trên đề thi và không ngả màu.
+2. Kho web `kenrori/Kenrori`, tệp `js/cong-cu.js`: cho mục `phong-anh` nhận nhiều tệp (`many: true`), gọi `cur.openAll(files)` nếu có, không thì `cur.open(files[0])`, và truyền `onSendAll` để chuyển cả lô sang công cụ nén ảnh. Làm bằng PR riêng ở kho đó, thêm ca kiểm thử vào `tests/tools.spec.cjs`.
+3. Đo trên máy thật: Android Chrome và Brave, iPhone Safari, PC có card đồ họa. Ghi thời gian, RAM, có chuyển sang CPU hay không.
+4. Đối chiếu mù 120 ảnh có quyền dùng: manga Việt, manga Nhật, manhwa, anime, bìa scan, game CG. Đổi vị trí A/B ngẫu nhiên, ít nhất ba người chấm. Không dùng PSNR để suy ra chất lượng đọc.
+5. Dùng khi mất mạng (PWA), giới hạn dung lượng cất trong máy.

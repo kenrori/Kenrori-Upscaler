@@ -2,11 +2,11 @@
 
     python train/exam.py <thư mục tranh thi> --re <thư mục .pth của Real-ESRGAN> --ra <thư mục kết quả>
         [--dots dots.pt] [--merge merge.pt] [--lpips <alexnet.pth> <lpips_alex.pth>] [--phan 0/2]
-        [--chi doi-thu | kenrori] [--nhan 2]
+        [--v3 <thư mục có v3-*.onnx>] [--chi doi-thu | kenrori | v3] [--nhan 2]
     python train/exam.py --bang <thư mục kết quả>
 
 Luật: Kenrori dùng đúng một thiết lập tự chọn. Đối thủ được thử nhiều thiết lập, kể cả làm mờ chấm trước,
-rồi lấy bản tốt nhất trên TỪNG ảnh và TỪNG thước đo. PSNR, SSIM càng cao càng tốt, LPIPS càng thấp càng tốt.
+rồi lấy bản tốt nhất (kể cả waifu2x V3, chạy 2 lần liên tiếp vì chỉ có bản 2x) trên TỪNG ảnh và TỪNG thước đo. PSNR, SSIM càng cao càng tốt, LPIPS càng thấp càng tốt.
 """
 import json, math, sys
 from pathlib import Path
@@ -30,12 +30,12 @@ class Lpips:
         return out
     def __call__(s, a, b): return float(sum(F.conv2d((x - y) ** 2, l).mean() for x, y, l in zip(s.f(a), s.f(b), s.l)))
 
-def tiled(f, x, core=176, pad=16):
-    _, _, h, w = x.shape; o = torch.zeros(1, 3, h * 4, w * 4); q = -(-max(h, w) // core) * core; X = F.pad(F.pad(x, (pad, pad, pad, pad), mode='reflect'), (0, q - w, 0, q - h), mode='replicate')
+def tiled(f, x, core=176, pad=16, z=4):
+    _, _, h, w = x.shape; o = torch.zeros(1, 3, h * z, w * z); q = -(-max(h, w) // core) * core; X = F.pad(F.pad(x, (pad, pad, pad, pad), mode='reflect'), (0, q - w, 0, q - h), mode='replicate')
     for a in range(0, h, core):
         for b in range(0, w, core):
-            y = f(X[:, :, a:a + core + 2 * pad, b:b + core + 2 * pad]); y = y[:, :, pad * 4:-pad * 4, pad * 4:-pad * 4] if y.shape[-1] == (core + 2 * pad) * 4 else y; k = (y.shape[-1] - core * 4) // 2; y = y[:, :, k:y.shape[2] - k, k:y.shape[3] - k]
-            o[:, :, a * 4:(a + core) * 4, b * 4:(b + core) * 4] = y[:, :, :h * 4 - a * 4, :w * 4 - b * 4]
+            y = f(X[:, :, a:a + core + 2 * pad, b:b + core + 2 * pad]); y = y[:, :, pad * z:-pad * z, pad * z:-pad * z] if y.shape[-1] == (core + 2 * pad) * z else y; k = (y.shape[-1] - core * z) // 2; y = y[:, :, k:y.shape[2] - k, k:y.shape[3] - k]
+            o[:, :, a * z:(a + core) * z, b * z:(b + core) * z] = y[:, :, :h * z - a * z, :w * z - b * z]
     return o.clamp(0, 1)
 def onnx(name, cache={}):
     if name not in cache: s = ort.SessionOptions(); s.intra_op_num_threads = torch.get_num_threads(); q = ort.InferenceSession(str(APP / name), s, providers=['CPUExecutionProvider']); n = q.get_inputs()[0].name; cache[name] = lambda t: torch.from_numpy(q.run(None, {n: t.numpy()})[0])
@@ -82,20 +82,27 @@ def main():
                     if k not in b or (v < b[k][0] if k == 'lpips' else v > b[k][0]): b[k] = (round(float(v), 4), how)
                     if b[k][1] == how and k == ('lpips' if lp else 'psnr'): img(y).save(out / f'{name}-{kind}-{who}.png')
             with torch.inference_mode():
-                for d in () if only == 'kenrori' else (0, 1, 1.6) if dotted else (0,):
+                for d in () if only in ('kenrori', 'v3') else (0, 1, 1.6) if dotted else (0,):
                     b = data.blur(x[0], d)[None] if d else x; tag = f', làm mờ {d}' if d else ''
                     for f in ('scale4x', 'noise0_scale4x', 'noise1_scale4x', 'noise2_scale4x', 'noise3_scale4x', 'scan-scale4x', 'scan-noise1_scale4x', 'scan-noise3_scale4x'):
                         if (APP / f'{f}.onnx').exists(): put('waifu2x', f + tag, tiled(onnx(f'{f}.onnx'), b, 144, 8))
                     put('Real-ESRGAN', 'anime_6B' + tag, tiled(a6, b)); put('Real-ESRGAN', 'x4plus' + tag, tiled(a23, b)) if d in (0, 1) else 0
-                if only == 'doi-thu': k = None
+                for d in () if '--v3' not in A or only == 'kenrori' else (0, 1, 1.6) if dotted else (0,):
+                    for n in ('', 'noise0_', 'noise1_', 'noise2_', 'noise3_'):
+                        f = Path(opt('--v3')[0]).resolve() / f'v3-{n}scale2x.onnx'
+                        if f.exists(): put('waifu2x', f'V3 {n}hai lượt' + (f', làm mờ {d}' if d else ''), tiled(onnx(f.with_name('v3-scale2x.onnx')), tiled(onnx(f), data.blur(x[0], d)[None] if d else x, 144, 8, 2), 144, 8, 2))
+                if only in ('doi-thu', 'v3'): k = None
                 else: k = clean(x) if dotted else x; put('Kenrori hiện tại', 'tự chọn', tiled(onnx('scan-noise1_scale4x.onnx' if dotted else 'noise1_scale4x.onnx' if kind in ('JPG nát', 'nhòe + hạt') else 'scale4x.onnx'), k, 144, 8))
-                if merge and only != 'doi-thu': put('Kenrori gộp', 'tự chọn', tiled(lambda t: merge(t)[0], x, 176, 24))
+                if merge and only not in ('doi-thu', 'v3'): put('Kenrori gộp', 'tự chọn', tiled(lambda t: merge(t)[0], x, 176, 24))
             img(x).save(out / f'{name}-{kind}-vào.png'); im.save(out / f'{name}-{kind}-gốc.png')
             for who, b in res.items(): rows.append(dict(anh=name, kieu=kind, ai=who, **{k: v[0] for k, v in b.items()}, cach={k: v[1] for k, v in b.items()}))
             print(name, kind, {w: [b[k][0] for k in b] for w, b in res.items()}, flush=True); (out / f'diem-{only}-{part}.json').write_text(json.dumps(rows, ensure_ascii=False, indent=1))
 
 def table(out):
-    rows = [r for f in sorted(Path(out).glob('diem-*.json')) for r in json.loads(f.read_text())]; who = list(dict.fromkeys(r['ai'] for r in rows)); kinds = list(dict.fromkeys(r['kieu'] for r in rows)); keys = [k for k in ('psnr', 'ssim', 'lpips') if k in rows[0]]
+    rows = [r for f in sorted(Path(out).glob('diem-*.json')) for r in json.loads(f.read_text())]; one = {}
+    for r in rows:  # cùng ảnh, cùng AI mà chấm nhiều đợt thì giữ điểm tốt nhất
+        q = one.setdefault((r['anh'], r['kieu'], r['ai']), dict(r)); q.update({k: (min if k == 'lpips' else max)(q[k], r[k]) for k in ('psnr', 'ssim', 'lpips') if k in r})
+    rows = list(one.values()); who = list(dict.fromkeys(r['ai'] for r in rows)); kinds = list(dict.fromkeys(r['kieu'] for r in rows)); keys = [k for k in ('psnr', 'ssim', 'lpips') if k in rows[0]]
     for k in keys:
         print(f'\n| {k.upper()} | ' + ' | '.join(who) + ' |\n|' + '---|' * (len(who) + 1))
         for t in [*kinds, 'trung bình']: print(f'| {t} | ' + ' | '.join(f"{np.mean([r[k] for r in rows if r['ai'] == w and t in (r['kieu'], 'trung bình')]):.{2 if k == 'psnr' else 3}f}" for w in who) + ' |')
