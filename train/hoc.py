@@ -96,7 +96,7 @@ def main():
     one, two = (float(v) for v in (sys.argv[1:] + ['5', '3'][len(sys.argv[1:]):])[:2]); cap = card(); work = place(); print('Thư mục học:', work, flush=True); awake(True); os.environ.update(PYTHONUTF8='1', TORCH_HOME=str(work / 'torch'))
     try:
         py = python(work, cap); fetch(ESR[0], work / 'RealESRGAN_x4plus_anime_6B.pth', ESR[1]); pics = art(work)
-        if not (work / 'dots.pt').exists() and subprocess.call([py, str(HERE / 'export.py'), '--nguoc', str(HERE.parent / 'app/dots.onnx'), str(work / 'dots.pt')]): stop('Không đọc được trọng số AI xóa chấm')
+        if subprocess.call([py, str(HERE / 'export.py'), '--nguoc', str(HERE.parent / 'app/dots.onnx'), str(work / 'dots.pt')]): stop('Không đọc được trọng số AI xóa chấm')
         run = lambda hours, *more: learn([py, '-u', str(HERE / 'merge.py'), str(work), str(hours * 3600), '600', '--anh', str(pics), '--tong', *more])
         print(f'\nGiai đoạn một: {one:g} giờ. Bấm Ctrl+C để dừng lúc nào cũng được, bài học vẫn được lưu.', flush=True); run(one); got = ['merge']
         if two > 0: print(f'\nGiai đoạn hai: {two:g} giờ, học nét gọn hơn', flush=True); run(two, '--sac'); got.append('sac')

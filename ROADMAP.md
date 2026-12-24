@@ -21,15 +21,21 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 | Răng cưa | 19,29 / 19,54 / 18,69 | 0,288 / 0,270 / 0,306 |
 | JPG nát | 21,73 / 20,42 / 21,56 | 0,396 / 0,283 / 0,464 |
 | Nhòe và hạt | 20,91 / 20,54 / 20,55 | 0,484 / 0,344 / 0,605 |
-| Chấm nhỏ | 17,80 / 17,29 / **18,79** | 0,560 / 0,443 / 0,620 |
-| Chấm to và JPG | 18,24 / 17,87 / **19,20** | 0,627 / 0,516 / 0,657 |
+| Chấm nhỏ | 17,80 / 17,29 / **18,79** | 0,560 / 0,443 / 0,616 |
+| Chấm to và JPG | 18,24 / 17,87 / **19,17** | 0,627 / 0,516 / 0,672 |
 
 Đọc bảng: ở ảnh có chấm, Kenrori trung thành với tranh gốc nhất nhưng còn mềm. Ở ảnh không chấm, Kenrori dùng chính model waifu2x nên chưa hơn. Chưa được nói là đã vượt cả hai.
 
 Còn dở ở P5:
 
-- AI gộp mới học thử bằng CPU, chưa có trong web. Sau 2.000 bước, trung bình đề thi được PSNR 20,55 và LPIPS 0,354 (waifu2x 20,50 và 0,426, Real-ESRGAN 19,60 và 0,344), còn thua rõ ở ảnh sạch và JPG nát. Sổ Colab và bộ cài Windows chưa chạy trên card đồ họa thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
-- Xóa chấm còn để lại vài sọc chéo mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
+- AI gộp mới học thử bằng CPU, chưa có trong web. Trung bình đề thi: PSNR 20,56 và LPIPS 0,358 (waifu2x 20,50 và 0,426, Real-ESRGAN 19,60 và 0,344), còn thua rõ ở ảnh sạch và JPG nát. Sổ Colab và bộ cài Windows chưa chạy trên card đồ họa thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
+- Xóa chấm còn để lại vài sọc rất mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
+
+Đã thử khi dạy AI gộp, đừng lặp lại:
+
+- Cho phần xóa chấm học tiếp trong AI gộp: lần nào cũng hỏng một thứ, hoặc sọc trên khói quay lại, hoặc xóa lây nét gạch vẽ tay. Nay phần này đứng yên, chỉ phần phóng học. `app/dots.onnx` là bản trộn trọng số nửa nửa giữa bản cũ (giữ nét gạch tốt) và bản học thêm bài khói (sạch sọc). Tỉ lệ được chọn theo hai ảnh thật của chủ dự án; trộn 60% trở lên thì `qa.py` báo vùng phẳng còn gợn quá ngưỡng. Trên đề thi thì ngang bản cũ.
+- Phần phóng chỉ thấy ảnh đã xóa chấm: sạch sọc nhưng mất chi tiết ở ảnh sạch, LPIPS xấu đi từ 0,350 thành 0,370. Nay nó thấy cả ảnh gốc.
+- Bài "gạch chéo vẽ tay dưới lớp chấm", hai kiểu khác nhau: phần xóa chấm giữ nét gạch kém hơn, phần phóng học 40 phút thì LPIPS xấu đi từ 0,358 thành 0,379. Đã bỏ.
 
 Số đo máy thật đầu tiên, do chủ dự án chạy bản P4 trên máy có card đồ họa: ảnh 1.394 x 1.206 phóng 4 lần mất 58 giây.
 
