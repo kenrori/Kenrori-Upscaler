@@ -10,6 +10,7 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 
 - AI xóa lưới chấm chạy ở cỡ gốc trước khi phóng (`app/dots.onnx`), mục "Lưới chấm" trong giao diện.
 - `KUEngine.guess()` nhận ra lưới chấm bằng phổ (`dotted` trong `app/engine.js`), kể cả chấm nhạt bị nét mực át. Ảnh đen trắng luôn giữ chấm khi để Tự chọn.
+- Bước "Vẽ lại nét" sau khi phóng (`redraw` trong `app/worker.js`, tham số mới `lines` 0/1/2). Không dùng AI.
 - Mã huấn luyện trong `train/`: tranh tự vẽ, tranh thật có quyền dùng, nhiều kiểu hỏng ảnh.
 - Mã AI gộp vừa xóa chấm vừa phóng 4 lần (`train/merge.py`), đề thi với waifu2x và Real-ESRGAN (`train/exam.py`), sổ Google Colab (`train/colab.ipynb`), bộ cài cho Windows có card NVIDIA (`train/HOC-AI.bat`, `train/hoc.py`).
 
@@ -26,9 +27,24 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 
 Đọc bảng: ở ảnh có chấm, Kenrori trung thành với tranh gốc nhất nhưng còn mềm. Ở ảnh không chấm, Kenrori dùng chính model waifu2x nên chưa hơn. Chưa được nói là đã vượt cả hai.
 
+Vẽ lại nét, đo bằng đúng mã trên web với 42 ảnh của đề thi trên, phóng 4 lần (PSNR / LPIPS):
+
+| Kiểu ảnh | Không | Vừa | Mạnh |
+| --- | --- | --- | --- |
+| Sạch | 25,04 / 0,212 | 23,55 / 0,226 | 22,64 / 0,219 |
+| Răng cưa | 18,69 / 0,306 | 19,04 / 0,284 | 18,53 / 0,284 |
+| JPG nát | 21,56 / 0,464 | 21,32 / 0,413 | 21,05 / 0,387 |
+| Nhòe và hạt | 20,55 / 0,604 | 20,99 / 0,528 | 21,03 / 0,484 |
+| Chấm nhỏ | 18,79 / 0,615 | 18,73 / 0,594 | 18,64 / 0,577 |
+| Chấm to và JPG | 19,18 / 0,668 | 19,17 / 0,642 | 19,13 / 0,623 |
+| Trung bình | 20,64 / 0,478 | 20,47 / 0,448 | 20,17 / 0,429 |
+
+Vì ảnh sạch bị xấu đi nên Tự chọn chỉ bật mức Vừa khi ảnh có chấm hoặc cần khử nhiễu từ mức 2. LPIPS giảm nhiều hơn nếu bỏ bước vuốt dọc nét, nhưng nhìn bằng mắt thì nét lộ gợn. Tốn khoảng 13 giây cho 27 triệu điểm ảnh với 4 nhân CPU. Thử bản Python của bước này trên ảnh ra của AI gộp thì LPIPS xấu đi, 0,354 thành 0,372, nên khi đưa AI gộp vào web thì đừng tự bật.
+
 Còn dở ở P5:
 
 - AI gộp mới học thử bằng CPU, chưa có trong web. Trung bình đề thi: PSNR 20,52 và LPIPS 0,354 (waifu2x 20,50 và 0,426, Real-ESRGAN 19,60 và 0,344), còn thua rõ ở ảnh sạch và JPG nát. Sổ Colab và bộ cài Windows chưa chạy trên card đồ họa thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
+- AI xóa chấm làm nhạt một phần nét gạch ca-rô vẽ tay: đo trên ảnh thử của chủ dự án còn 0,91 so với ảnh gốc, dải yếu nhất 0,78, và thay đổi theo chỗ đặt ô. AI gộp giữ được 0,98 vì thấy cả ảnh gốc.
 - Xóa chấm còn để lại vài sọc rất mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
 
 Đưa AI gộp vào web, đã đo trước bằng bản học thử (ngày 24/12/2026, Chromium trên Linux, một luồng):

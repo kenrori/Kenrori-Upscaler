@@ -1,6 +1,6 @@
 /* Kenrori Upscaler P5 - bộ máy phóng ảnh, dùng chung cho trang riêng và web Kenrori.
    KUEngine.create(base) -> { models(), plan(), run(), sample(), trySize(), cancel(), dispose(), cached(), clearCache() }
-   Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite, backend auto|cpu|gpu, dots true: xóa lưới chấm trước khi phóng
+   Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite, backend auto|cpu|gpu, dots true: xóa lưới chấm trước khi phóng, lines 0|1|2: vẽ lại nét sau khi phóng (không, vừa, mạnh)
    KUEngine.guess(tệp, ImageData) đoán loại ảnh, mức khử nhiễu, có lưới chấm (dots) và đen trắng hoàn toàn (mono) hay không.
    Ảnh chỉ nằm trong máy: mạng chỉ dùng để tải thư viện và model. */
 (() => {
@@ -212,6 +212,27 @@
       return out
     }
 
+    /* Vẽ lại nét trên ảnh đã phóng, sửa thẳng vào out. Chia thành dải ngang cho nhiều luồng; dải nào cũng cắt từ ảnh chưa sửa nên không lộ chỗ nối */
+    async function lines(out, s, level, count, J, opt) {
+      const w = out.width, h = out.height, D = out.data, M = 9 * s, H = 64 * s, N = Math.ceil(h / H), hold = [], again = []; let next = 0, wrote = 0, crew = [], spare = true
+      opt.onStage?.('lines'); if (J.signal.aborted) throw new Cancelled()
+      try {
+        await new Promise((ok, no) => {
+          J.signal.addEventListener('abort', () => no(new Cancelled()), { once: true })
+          const feed = k => {
+            const i = again.length ? again.pop() : next < N ? next++ : -1; k.idle = i < 0; if (k.idle) return
+            const a = Math.max(0, i * H - M), b = Math.min(h, (i + 1) * H + M), data = D.slice(4 * w * a, 4 * w * b)
+            k.onerror = () => lost(k, i, 'Trình duyệt thiếu bộ nhớ'); k.onmessage = ({ data }) => { if (data.error) return lost(k, i, data.error); hold[i] = data.px; feed(k); flush() }
+            k.postMessage({ type: 'lines', id: i, data, w, h: b - a, from: i * H - a, rows: Math.min(H, h - i * H), scale: s, level }, [data.buffer])
+          }
+          const flush = () => { while (hold[wrote] && (next > wrote + 1 || wrote === N - 1)) { D.set(hold[wrote], 4 * w * wrote * H); opt.onTile?.(out, 0, wrote * H, w, Math.min(H, h - wrote * H)); hold[wrote++] = null } if (wrote === N) ok() }
+          const lost = (k, i, why) => { k.terminate(); crew = crew.filter(x => x !== k); again.push(i); const free = crew.find(x => x.idle); if (free) feed(free); else if (!crew.length) { if (!spare) return no(Error(why)); spare = false; crew = [spawn()]; feed(crew[0]) } }
+          crew = Array.from({ length: Math.min(N, count) }, spawn); crew.slice().forEach(feed)
+        })
+      } finally { crew.forEach(k => k.terminate()) }
+      return out
+    }
+
     async function run(img, opt) {
       if (job) throw Error('Đang xử lý ảnh khác'); const c = new AbortController(), J = job = { signal: c.signal, abort: () => c.abort() }
       try {
@@ -233,7 +254,7 @@
         // Xóa chấm chạy trước ở cỡ gốc: để AI phóng thấy chấm thì nó sẽ vẽ chấm cho nét thêm
         let dots = null
         if (p.dots) { const r = await pass(img, p.dots, { ...opt, onTile: null, onStage: (s, ...a) => opt.onStage?.(s === 'run' ? 'dots' : s, ...a) }); img = r.out; dots = { model: r.model, ms: r.ms, tiles: p.dots.tiles } }
-        const res = await pass(img, p, opt); idle = setTimeout(kill, 90000); return { ...res, dots }
+        const res = await pass(img, p, opt); if (+opt.lines) res.out = await lines(res.out, m.scale, +opt.lines, opt.workers || d.workers, J, opt); idle = setTimeout(kill, 90000); return { ...res, dots }
       } finally { if (job === J) job = null }
     }
     /* Thử một vùng: chạy AI trên phần r = {x, y, w, h} kèm viền xung quanh, trả về đúng phần đó đã phóng */

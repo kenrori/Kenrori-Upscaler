@@ -122,6 +122,20 @@ with sync_playwright() as pw:
     only(p, png(256, 256, lambda x, y: faint(x, y, 0)), 'nét đậm.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est()
     only(p, png(41, 31, noise), 'e.png'); p.wait_for_timeout(150); assert 'xóa lưới chấm' not in est(), est(); choose(p, 'noise', 'auto'); print('Tự nhận ra lưới chấm đậm và nhạt, để yên ảnh thường và ảnh đen trắng: đạt')
 
+    # Vẽ lại nét: tự bật khi ảnh nén nát hoặc có chấm, để yên ảnh sạch và manga; mép nét dốc hơn mà không sinh màu mới, chỗ phẳng và nền trong suốt giữ nguyên
+    for f, on in ((jpeg(p, 120, 90, 60), True), (jpeg(p, 120, 90, 97), False), (png(220, 180, halftone), True), (png(160, 120, lambda x, y: (0, 0, 0, 255) if (x // 6 + y // 9) % 5 == 0 else (255, 255, 255, 255)), False)):
+        only(p, f, f'nét{len(f)}.png'); p.wait_for_timeout(150); assert ('vẽ lại nét' in est()) == on, (on, est())
+    d = p.evaluate("""async()=>{const w=300,h=240,d=new ImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=4*(y*w+x),v=Math.min(1,Math.max(0,(Math.abs((x+y*.4)%60-30)-3)/3));d.data[i]=30+200*v;d.data[i+1]=20+150*v;d.data[i+2]=20+120*v;d.data[i+3]=x>280?0:255}
+      const E=KUEngine.create('./'),go=(lines,workers)=>E.run(d,{scale:2,quality:'lite',noise:1,backend:'cpu',workers,lines}).then(r=>r.out),A=await go(0,2),B=await go(1,2),C=await go(2,1),D=await go(2,3),r={x:90,y:70,w:100,h:90},P=(await E.sample(d,r,{scale:2,quality:'lite',noise:1,backend:'cpu',lines:2})).out;
+      let stop='';const t=E.run(d,{scale:2,quality:'lite',noise:1,backend:'cpu',lines:1,onStage:s=>s==='lines'&&setTimeout(()=>E.cancel())}).catch(e=>e.name);stop=await t;const again=(await go(1,2)).data.every((v,i)=>v===B.data[i]);E.dispose()
+      const dốc=o=>{let s=0;for(let y=40;y<440;y++){let m=0;for(let x=40;x<500;x++)m=Math.max(m,Math.abs(o.data[4*(y*600+x+1)+1]-o.data[4*(y*600+x)+1]));s+=m}return Math.round(s/400)},range=o=>{let a=255,b=0;for(let y=20;y<460;y++)for(let x=20;x<540;x++){const v=o.data[4*(y*600+x)+1];a=Math.min(a,v);b=Math.max(b,v)}return [a,b]}
+      let seam=0,alpha=0,part=0;for(let i=0;i<C.data.length;i++)seam=Math.max(seam,Math.abs(C.data[i]-D.data[i]));for(let i=3;i<A.data.length;i+=4)alpha=Math.max(alpha,Math.abs(A.data[i]-C.data[i]));for(let y=16;y<164;y++)for(let x=16;x<184;x++)for(let k=0;k<3;k++)part+=Math.abs(P.data[4*(y*200+x)+k]-D.data[4*((y+140)*600+x+180)+k])/(148*168*3);
+      const one=await new Promise(o=>{const k=new Worker('worker.js');k.onmessage=e=>{k.terminate();o(e.data.px)};k.postMessage({type:'lines',id:0,data:A.data.slice(),w:600,h:480,from:0,rows:480,scale:2,level:2})});let whole=0;for(let i=0;i<C.data.length;i++)whole=Math.max(whole,Math.abs(C.data[i]-one[i]))
+      return {doc:[A,B,C].map(dốc),khoang:[A,B,C].map(range),seam,whole,alpha,part:+part.toFixed(2),stop,again}}""")
+    print('Vẽ lại nét (không, vừa, mạnh):', d); assert d['doc'][0] * 1.15 < d['doc'][1] <= d['doc'][2] and d['seam'] == d['whole'] == d['alpha'] == 0 and d['part'] < 1 and d['stop'] == 'Cancelled' and d['again']
+    assert all(lo >= d['khoang'][0][0] - 1 and hi <= d['khoang'][0][1] + 1 for lo, hi in d['khoang'][1:]), 'không được sinh viền sáng hơn hoặc tối hơn ảnh'
+    only(p, png(41, 31, noise), 'g.png')
+
     # Nhiều ảnh: tệp hỏng không làm hỏng cả lô, dừng giữa chừng rồi làm tiếp, ZIP đủ ảnh và tên không trùng
     p.locator('.ku-rm').first.click(); A, B = png(41, 31, noise), png(60, 44, noise)
     upload(p, (A, 'trang 1.png'), (b'hong', 'hong.png'), (B, 'trang 2.png'), (A, 'trang 1.png'), (B, 'Bìa.png')); p.wait_for_function("document.querySelectorAll('.ku-list li').length==5")
