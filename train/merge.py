@@ -17,7 +17,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).parent))
-import data, dots
+import data
 from dots import Dots
 
 class Dense(nn.Module):
@@ -47,7 +47,7 @@ class Merge(nn.Module):
     """Phần phóng nhìn cả ảnh đã xóa chấm lẫn ảnh gốc, để lấy lại chi tiết thật mà bước xóa chấm lỡ vuốt mất"""
     def __init__(s): super().__init__(); s.dots, s.up = Dots(), Up(6)
     def forward(s, x):
-        with torch.set_grad_enabled(torch.is_grad_enabled() and not s.training): y = s.dots(x)  # lúc học, phần phóng không được sửa phần xóa chấm (xem step)
+        with torch.set_grad_enabled(torch.is_grad_enabled() and not s.training): y = s.dots(x)  # phần xóa chấm đứng yên (xem main)
         return s.up(torch.cat([y, x], 1)), y
 
 class Judge(nn.Module):
@@ -85,18 +85,14 @@ def batch(pool, r, n, size):
         t = torch.from_numpy(a.copy()).permute(2, 0, 1).float() / 255; out.append(data.spoil(t[:3][torch.from_numpy(r.permutation(3))] if r.random() < .6 else t[:3], t[3:], 4, r.random))
     return tuple(torch.stack(v) for v in zip(*out))
 
-class Half:
-    """Tranh thu nhỏ một nửa, để phần xóa chấm gặp cả nét dày lẫn nét mảnh"""
-    def __init__(s, a): s.a, s.shape = a, (a.shape[0] // 2, a.shape[1] // 2, 4)
-    def __getitem__(s, k): h, w, c = s.shape; return ((s.a.reshape(h, 2, w, 2, c).astype(np.uint16).sum((1, 3)) + 2) // 4).astype(np.uint8)[k]
 class Stream(torch.utils.data.IterableDataset):
     """Tạo bài học song song trên nhiều nhân CPU để card đồ họa khỏi chờ. Chỉ giữ đường dẫn kho tranh: Windows chép cả đối tượng này sang từng tiến trình con."""
     def __init__(s, files, at, n, size): s.v = files, at, n, size
     def __iter__(s):
-        files, at, n, size = s.v; pool = [a for f, times in files for _ in range(times) for a in np.load(f, mmap_mode='r')]; both = [*pool, *map(Half, pool)]
+        files, at, n, size = s.v; pool = [a for f, times in files for _ in range(times) for a in np.load(f, mmap_mode='r')]
         w = torch.utils.data.get_worker_info(); k, m = (w.id, w.num_workers) if w else (0, 1); torch.set_num_threads(1) if w else None; i = at + k
         while True:
-            r = np.random.default_rng(7 * 10 ** 6 + i); data.FINE = False; small = batch(pool, r, n, size); data.FINE = bool(r.random() < .6); yield *small, *dots.batch(both, r, max(2, n // 4), WIDE); i += m
+            r = np.random.default_rng(7 * 10 ** 6 + i); yield batch(pool, r, n, size); i += m
 def quiet(_): signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C chỉ để tiến trình chính xử lý, kịp lưu bài học
 
 def drawings(f, count):
@@ -113,7 +109,6 @@ def pages(folder, store, count):
     if not f.exists(): print('đang cắt tranh thật', flush=True); tmp = store / 'that.tmp.npy'; np.save(tmp, np.stack(data.real(folder, 640, count))); tmp.replace(f)
     return f
 
-WIDE = 160  # bề rộng mảng dạy phần xóa chấm
 edge = lambda d: (d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean()
 def loss_fn(p, lo, hi): d = p - hi; return d.abs().mean() + edge(d) + (F.avg_pool2d(p, 4) - lo).abs().mean()
 
@@ -133,13 +128,13 @@ def main():
     if sac and not (work / first).exists(): raise SystemExit('Cần học xong giai đoạn một (merge.pt) trước')
     if (work / first).exists():
         st = get(first); net.load_state_dict(st['net']); at = st['step']; print('học tiếp từ bước', at)
-        if st.get('cach') != 2: net.dots.load_state_dict(get('dots.pt')); st.pop('giay', 0); print('Bản học cũ làm phần xóa chấm kém đi: lấy lại phần đó từ dots.pt, tính giờ lại từ đầu')
+        if st.get('cach') != 3: net.dots.load_state_dict(get('dots.pt')); st.pop('giay', 0); print('Bản học cũ làm phần xóa chấm kém đi: lấy lại phần đó từ dots.pt, tính giờ lại từ đầu')
         if whole and first == out: past = st.get('giay', 0.)
         if past >= secs: return print('Giai đoạn này đã học đủ giờ')
     else: net.dots.load_state_dict(get('dots.pt')); net.up.load_state_dict(get('RealESRGAN_x4plus_anime_6B.pth')['params_ema'])
     f = store / f'gop{count}.npy'; drawings(f, count) if not f.exists() else None; files = [(str(f), 1)]
     if extra: g = pages(extra, store, 480 if cuda else 240); files.append((str(g), math.ceil(count / len(np.load(g, mmap_mode='r')))))  # nửa tranh vẽ, nửa tranh thật
-    net = net.to(dev, memory_format=torch.channels_last); opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}
+    net = net.to(dev, memory_format=torch.channels_last); net.dots.requires_grad_(False); opt = torch.optim.AdamW(net.up.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}
     amp = lambda: torch.autocast(dev, torch.float16 if half else torch.bfloat16, enabled=cuda and not plain); scaler = lambda: torch.amp.GradScaler(dev, enabled=half); scale = scaler()
     look = Look(work / 'vgg19.pth' if (work / 'vgg19.pth').exists() else None).to(dev)
     if sac:
@@ -147,23 +142,23 @@ def main():
     print(dev, 'tham số', sum(p.numel() for p in net.parameters()), flush=True); t0 = time.time(); i = 0; avg = 0.; hands = int(hands) if hands else min(4 if os.name == 'nt' else 8, max(2, (os.cpu_count() or 2) - 1)) if cuda else 0
     lessons = lambda: iter(torch.utils.data.DataLoader(Stream(files, at + i, n, size), None, num_workers=hands, pin_memory=cuda, worker_init_fn=quiet)); feed = lessons()
     def save():
-        torch.save({'net': ema, 'step': at + i, 'cach': 2, 'giay': past + time.time() - t0, **({'judge': judge.state_dict()} if sac else {})}, work / 'luu.tmp')
+        torch.save({'net': ema, 'step': at + i, 'cach': 3, 'giay': past + time.time() - t0, **({'judge': judge.state_dict()} if sac else {})}, work / 'luu.tmp')
         for t in range(9):  # phần mềm diệt virus có thể giữ tệp trong chốc lát
             try: return (work / 'luu.tmp').replace(work / out)
             except PermissionError: time.sleep(1)
         print('Chưa ghi được', out, 'sẽ thử lại sau', flush=True)
     def step():
-        # Hai phần học riêng trong cùng một bước. Phần xóa chấm phải nhìn rộng mới phân biệt được chấm với vân khói, dạy bằng mảng nhỏ của phần phóng thì nó quên dần.
-        x, lo, hi, X, Y = (v.to(dev, memory_format=torch.channels_last, non_blocking=True) for v in next(feed))
-        with amp(): p, _ = net(x); v = look(p, hi); q = net.dots(X)
-        l = loss_fn(p.float(), lo, hi) + (.1 if sac else .04) * v.float() + dots.loss_fn(q.float(), Y)
+        # Chỉ phần phóng học. Phần xóa chấm đã học riêng bằng dots.py; cho học tiếp ở đây thì nó quên dần cách xóa sọc trên khói hoặc xóa lây nét gạch vẽ tay.
+        x, lo, hi = (v.to(dev, memory_format=torch.channels_last, non_blocking=True) for v in next(feed))
+        with amp(): p, _ = net(x); v = look(p, hi)
+        l = loss_fn(p.float(), lo, hi) + (.1 if sac else .04) * v.float()
         if sac:
             judge.requires_grad_(False)
             with amp(): j = judge(p)
             l = l + .04 * bce(j.float(), torch.ones_like(j).float())  # trọng số giám khảo thấp để khỏi bịa nét
         got = l.item(); opt.zero_grad()
         if not math.isfinite(got) and not half: return 0.  # bỏ bước hỏng; với fp16 thì bộ nhân tỉ lệ tự bỏ
-        scale.scale(l).backward(); scale.unscale_(opt); nn.utils.clip_grad_norm_(net.parameters(), .5); scale.step(opt)
+        scale.scale(l).backward(); scale.unscale_(opt); nn.utils.clip_grad_norm_(net.up.parameters(), .5); scale.step(opt)
         if sac:
             judge.requires_grad_(True); od.zero_grad()
             with amp(): a, z = judge(hi), judge(p.detach())
