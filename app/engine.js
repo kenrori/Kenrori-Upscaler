@@ -1,6 +1,6 @@
 /* Kenrori Upscaler P5 - bộ máy phóng ảnh, dùng chung cho trang riêng và web Kenrori.
    KUEngine.create(base) -> { models(), plan(), run(), sample(), trySize(), cancel(), dispose(), cached(), clearCache() }
-   Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite, backend auto|cpu|gpu, dots true: xóa lưới chấm trước khi phóng, lines 0|1|2: vẽ lại nét sau khi phóng (không, vừa, mạnh)
+   Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite|gop (gop: AI Kenrori tự khử nhiễu, xóa chấm rồi phóng cho nét gọn, chỉ có ở 4 lần; mức khác thì dùng best), backend auto|cpu|gpu, dots true: xóa lưới chấm trước khi phóng, lines 0|1|2: vẽ lại nét sau khi phóng (không, vừa, mạnh)
    KUEngine.guess(tệp, ImageData) đoán loại ảnh, mức khử nhiễu, có lưới chấm (dots) và đen trắng hoàn toàn (mono) hay không.
    Ảnh chỉ nằm trong máy: mạng chỉ dùng để tải thư viện và model. */
 (() => {
@@ -137,6 +137,7 @@
     }
 
     async function pick({ scale, quality, noise, profile, dots }) {
+      const own = quality === 'gop' && (await getManifest()).models.find(m => m.style === 'gop' && m.scale === scale); if (own) return own
       // Nét còn lại sau khi xóa chấm hay bị răng cưa, model scan vuốt mượt hơn model tranh
       const swap = dots && quality !== 'lite' && (!profile || profile === 'art' || profile === 'jpeg')
       const style = swap ? 'scan' : profile === 'scan' || profile === 'photo' ? profile : 'art', want = Math.min(3, Math.max(swap ? 1 : 0, +noise || 0))
@@ -147,22 +148,24 @@
     }
     /* Ước tính trước khi chạy: số ô, kích thước ra, có vượt giới hạn máy không */
     async function plan(w, h, opt) {
-      const m = await pick(opt), d = device(), dm = opt.dots && (await getManifest()).models.find(m => m.style === 'dots')
+      const m = await pick(opt), d = device(), dm = (opt.dots || m.style === 'gop') && (await getManifest()).models.find(m => m.style === 'dots')
       const size = m => { const T = m.tile[d.small ? 0 : 1], step = T - 2 * m.pad - OVER, c = n => Math.max(1, Math.ceil((n - OVER) / step)); return { model: m, tile: T, tiles: c(w) * c(h) } }
       return { ...size(m), dots: dm ? size(dm) : null, width: w * m.scale, height: h * m.scale, tooBig: w * h * m.scale * m.scale > d.maxOut, maxIn: Math.floor(d.maxOut / m.scale / m.scale), device: d }
     }
 
     async function attempt(img, m, T, gpu, count, J, opt) {
-      const { width: w, height: h, data: src } = img, s = m.scale, keep = m.style === 'dots', edge = keep ? mirror : bound, core = T - 2 * m.pad, step = core - OVER, side = core * s, feather = OVER * s
+      const { width: w, height: h, data: src } = img, s = m.scale, keep = m.style === 'dots', raw = m.style === 'gop' ? opt.raw : null, edge = keep || raw ? mirror : bound, core = T - 2 * m.pad, step = core - OVER, side = core * s, feather = OVER * s
       const nx = Math.max(1, Math.ceil((w - OVER) / step)), ny = Math.max(1, Math.ceil((h - OVER) / step))
       opt.onStage?.('load', gpu)
       const P = await getPool(m, gpu, count, (a, b) => opt.onLoad?.(a, b), J.signal); if (J.signal.aborted) throw new Cancelled()
       let clear = false; for (let i = 3; i < src.length; i += 4) if (src[i] !== 255) { clear = true; break }
-      const rgb = clear ? bleed(img) : src, out = new ImageData(w * s, h * s), O = out.data, W = w * s
+      const rgb = clear ? bleed(img) : src, low = raw && (clear ? bleed(raw) : raw.data), out = new ImageData(w * s, h * s), O = out.data, W = w * s
       const at = (tx, ty) => [tx * step - m.pad, ty * step - m.pad]
       // Ô trơn một màu thì tô luôn, không cần gọi AI
       const flat = (arr, tx, ty, chans) => { const [x0, y0] = at(tx, ty); let ref = -1; for (let j = 0; j < T; j++) { const r = edge(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + edge(x0 + i, w)); let v = 0; for (const c of chans) v = v * 256 + arr[k + c]; if (ref < 0) ref = v; else if (v !== ref) return -1 } } return ref }
-      const cut = (arr, tx, ty, gray) => { const [x0, y0] = at(tx, ty), A = T * T, d = new Float32Array(3 * A); for (let j = 0; j < T; j++) { const r = edge(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + edge(x0 + i, w)), o = j * T + i; if (gray) d[o] = d[A + o] = d[2 * A + o] = arr[k + 3] / 255; else { d[o] = arr[k] / 255; d[A + o] = arr[k + 1] / 255; d[2 * A + o] = arr[k + 2] / 255 } } } return d }
+      const fill = (d, z, arr, tx, ty, gray) => { const [x0, y0] = at(tx, ty), A = T * T; for (let j = 0; j < T; j++) { const r = edge(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + edge(x0 + i, w)), o = z + j * T + i; if (gray) d[o] = d[A + o] = d[2 * A + o] = arr[k + 3] / 255; else { d[o] = arr[k] / 255; d[A + o] = arr[k + 1] / 255; d[2 * A + o] = arr[k + 2] / 255 } } } }
+      // AI Kenrori nhìn cả hai: ảnh đã xóa chấm rồi tới ảnh gốc, để lấy lại chi tiết thật mà bước xóa chấm lỡ vuốt mất
+      const cut = (tx, ty, gray) => { const d = new Float32Array((low ? 6 : 3) * T * T); fill(d, 0, gray ? src : rgb, tx, ty, gray); if (low) fill(d, 3 * T * T, gray ? src : low, tx, ty, gray); return d }
       const paint = (tx, ty, R) => {
         const X = tx * step * s, Y = ty * step * s, ew = Math.min(side, W - X), eh = Math.min(side, h * s - Y)
         for (let j = 0; j < eh; j++) {
@@ -180,7 +183,7 @@
         const tx = i % nx, ty = i / nx | 0, R = res[i] = { need: 0, av: 255 }
         if (clear) { const f = flat(src, tx, ty, [3]); if (f >= 0) R.av = f; else if (!keep) { Q.push({ i, tx, ty, gray: true }); R.need++ } }
         if (R.av === 0 && !R.need) { R.rgb = [0, 0, 0]; continue }
-        const f = flat(rgb, tx, ty, [0, 1, 2]); if (f >= 0) R.rgb = [f >> 16, f >> 8 & 255, f & 255]; else { Q.push({ i, tx, ty, gray: false }); R.need++ }
+        const f = flat(rgb, tx, ty, [0, 1, 2]); if (f >= 0 && (!low || flat(low, tx, ty, [0, 1, 2]) >= 0)) R.rgb = [f >> 16, f >> 8 & 255, f & 255]; else { Q.push({ i, tx, ty, gray: false }); R.need++ }
       }
       const total = left = Q.length, t0 = performance.now(); let first = 0
       const flush = () => { while (next < N && !res[next].need) { paint(next % nx, next / nx | 0, res[next]); res[next] = null; next++ } }
@@ -197,7 +200,7 @@
             flush(); const done = total - left, el = performance.now() - t0; opt.onProgress?.(done, total, done >= Math.min(total, P.workers.length) ? el / done * left : 0)
             if (!left) { clearTimeout(dog); J.signal.removeEventListener('abort', abort); ok() } else feed(w)
           }
-          const d = cut(t.gray ? src : rgb, t.tx, t.ty, t.gray); w.postMessage({ type: 'tile', id: t.i, data: d, size: T, out: side, gray: t.gray }, [d.buffer])
+          const d = cut(t.tx, t.ty, t.gray); w.postMessage({ type: 'tile', id: t.i, data: d, size: T, out: side, gray: t.gray }, [d.buffer])
         }
         // Một luồng hỏng (thường do thiếu RAM) thì các luồng còn lại làm tiếp phần của nó
         const lost = (w, t, why) => { w.terminate(); P.workers = P.workers.filter(x => x !== w); Q.unshift(t); live--; if (!live) { clearTimeout(dog); no(Error(why)) } else P.workers.filter(x => x.idle).forEach(feed) }
@@ -205,7 +208,7 @@
         opt.onStage?.('run', gpu); watch(); P.onWorker = add; P.workers.slice().forEach(add)
       }).finally(() => { P.onWorker = null })
       if (keep) { for (let i = 3; i < O.length; i += 4) O[i] = src[i]; return out }
-      if (opt.profile === 'ink' || opt.profile === 'jpeg') {
+      if (!low && (opt.profile === 'ink' || opt.profile === 'jpeg')) {
         opt.onStage?.('filter', gpu); const f = spawn()
         try { return await new Promise((ok, no) => { J.signal.addEventListener('abort', () => no(new Cancelled()), { once: true }); f.onerror = () => no(Error('Không lọc được ảnh')); f.onmessage = ({ data }) => data.error ? no(Error(data.error)) : ok(data.out); f.postMessage({ type: 'filter', profile: opt.profile, scale: s, input: opt.profile === 'ink' ? img : null, out }, [out.data.buffer]) }) } finally { f.terminate() }
       }
@@ -252,13 +255,13 @@
           }
         }
         // Xóa chấm chạy trước ở cỡ gốc: để AI phóng thấy chấm thì nó sẽ vẽ chấm cho nét thêm
-        let dots = null
+        let dots = null; const raw = img
         if (p.dots) { const r = await pass(img, p.dots, { ...opt, onTile: null, onStage: (s, ...a) => opt.onStage?.(s === 'run' ? 'dots' : s, ...a) }); img = r.out; dots = { model: r.model, ms: r.ms, tiles: p.dots.tiles } }
-        const res = await pass(img, p, opt); if (+opt.lines) res.out = await lines(res.out, m.scale, +opt.lines, opt.workers || d.workers, J, opt); idle = setTimeout(kill, 90000); return { ...res, dots }
+        const res = await pass(img, p, { ...opt, raw }); if (+opt.lines) res.out = await lines(res.out, m.scale, +opt.lines, opt.workers || d.workers, J, opt); idle = setTimeout(kill, 90000); return { ...res, dots }
       } finally { if (job === J) job = null }
     }
     /* Thử một vùng: chạy AI trên phần r = {x, y, w, h} kèm viền xung quanh, trả về đúng phần đó đã phóng */
-    const rim = opt => opt.dots ? 40 : 16
+    const rim = opt => opt.dots || opt.quality === 'gop' ? 40 : 16
     async function trySize(opt) { const m = await pick(opt), T = m.tile[device().small ? 0 : 1], c = T - 2 * m.pad; return 2 * c - OVER - 2 * rim(opt) }
     async function sample(img, r, opt) {
       const RIM = rim(opt), x0 = Math.max(0, r.x - RIM), y0 = Math.max(0, r.y - RIM), x1 = Math.min(img.width, r.x + r.w + RIM), y1 = Math.min(img.height, r.y + r.h + RIM), w = x1 - x0, c = new ImageData(w, y1 - y0)

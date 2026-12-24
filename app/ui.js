@@ -41,7 +41,7 @@
 <ul class="ku-list" data-r="list" aria-label="Danh sách ảnh"></ul>
 <label class="ku-row ku-cmp" data-r="cmpw" hidden><input type="checkbox" data-r="cmp"> <span></span></label>
 <p class="ku-hint" data-r="hint"></p></div>
-<div class="ku-set" hidden>${seg('scale', 'Phóng to', [['2', '2 lần'], ['4', '4 lần']])}${seg('profile', 'Loại ảnh', Object.entries(KIND).map(([k, l]) => [k, l, k]), 'kind')}${seg('noise', 'Khử nhiễu', [['auto', 'Tự chọn'], ['0', 'Không'], ['1', 'Nhẹ'], ['2', 'Vừa'], ['3', 'Mạnh']], 'lv')}${seg('dots', 'Lưới chấm', [['auto', 'Tự chọn'], ['0', 'Giữ lại'], ['1', 'Xóa chấm']])}${seg('lines', 'Vẽ lại nét', [['auto', 'Tự chọn'], ['0', 'Không'], ['1', 'Vừa'], ['2', 'Mạnh']])}${seg('quality', 'Ưu tiên', [['best', 'Đẹp nhất'], ['lite', 'Nhẹ máy']])}
+<div class="ku-set" hidden>${seg('scale', 'Phóng to', [['2', '2 lần'], ['4', '4 lần']])}${seg('profile', 'Loại ảnh', Object.entries(KIND).map(([k, l]) => [k, l, k]), 'kind')}${seg('noise', 'Khử nhiễu', [['auto', 'Tự chọn'], ['0', 'Không'], ['1', 'Nhẹ'], ['2', 'Vừa'], ['3', 'Mạnh']], 'lv')}${seg('dots', 'Lưới chấm', [['auto', 'Tự chọn'], ['0', 'Giữ lại'], ['1', 'Xóa chấm']])}${seg('lines', 'Vẽ lại nét', [['auto', 'Tự chọn'], ['0', 'Không'], ['1', 'Vừa'], ['2', 'Mạnh']])}${seg('quality', 'Ưu tiên', [['best', 'Đẹp nhất'], ['gop', 'Nét gọn'], ['lite', 'Nhẹ máy']])}
 <details><summary>Tùy chọn thêm</summary><div class="ku-f"><label>Chạy bằng<select data-r="backend"><option value="auto">Tự động (thử card đồ họa trước)</option><option value="cpu">Chỉ dùng CPU</option></select></label></div><div class="ku-f" data-r="v3w"><label>AI vẽ tranh ở mức Đẹp nhất<select data-r="best"><option value="best">Swin UNet V3, mới hơn</option><option value="art">Swin UNet Art, bản ổn định</option></select></label></div><button type="button" class="ku-lnk" data-a="clear">Xóa AI đã tải khỏi máy</button></details>
 <p class="ku-est" data-r="est"></p><div class="ku-acts"><button type="button" class="ku-btn" data-a="try">${ic('look')}<span>Thử một vùng</span></button><button type="button" class="ku-btn pri ku-go" data-a="run">${ic('bolt')}<span>Phóng ảnh</span></button></div>
 <div class="ku-pr" data-r="pr" hidden><progress max="1" value="0"></progress></div><div class="ku-msg" data-r="msg" role="status" aria-live="polite"></div>
@@ -54,6 +54,7 @@
     $('fmt').value = S.fmt
     E.models().then(L => { $('v3w').hidden = !L.some(m => m.file.startsWith('v3-')); sync() }, () => { })
     const say = (t, bad) => { msg.textContent = t || ''; msg.classList.toggle('bad', !!bad) }
+    const can = q => q === 'gop' ? S.scale === 4 && S.profile !== 'ink' && S.profile !== 'photo' && S.dots !== '0' : q !== 'lite' || S.scale === 2 && S.profile !== 'scan' && S.profile !== 'photo'
     // Thiết lập thật của một ảnh: "Tự chọn" thì lấy theo ảnh đó
     const cfg = it => {
       const g = it?.auto || { profile: 'art', noise: 0 }, profile = S.profile === 'auto' ? g.profile : S.profile, noise = S.noise === 'auto' ? (profile === 'scan' ? Math.max(2, g.noise) : g.noise) : +S.noise, lite = S.quality === 'lite' && S.scale === 2 && profile !== 'scan' && profile !== 'photo'
@@ -61,9 +62,11 @@
       const dots = S.dots === 'auto' ? !!g.dots && !g.mono && profile !== 'ink' : S.dots === '1'
       // Ảnh vừa xóa chấm, nén nát hay scan thì phóng xong nét còn mềm. Ảnh sạch vốn đã nét, sửa thêm chỉ làm sai tranh
       const lines = S.lines === 'auto' ? +((dots || noise > 1) && profile !== 'ink' && profile !== 'photo') : +S.lines
+      // AI Kenrori luôn xóa chấm và tự khử nhiễu, nên trang đen trắng còn chấm của tác giả thì vẫn dùng AI cũ
+      if (S.quality === 'gop' && can('gop') && profile !== 'ink' && profile !== 'photo' && (!g.mono || S.dots === '1')) return { scale: S.scale, ...(S.lines === 'auto' || S.lines === '0' ? {} : { lines: +S.lines }), profile, noise: 0, quality: 'gop', backend: $('backend').value }
       return { scale: S.scale, ...(dots ? { dots } : {}), ...(lines ? { lines } : {}), profile: profile === 'art' && noise > 1 && g.q ? 'jpeg' : profile, noise, quality: lite ? 'lite' : $('best').value, backend: $('backend').value }
     }
-    const keyOf = it => { const { backend, ...c } = cfg(it); return JSON.stringify(c) }, tag = c => `${KIND[c.profile === 'jpeg' ? 'art' : c.profile]}, ${LV[c.noise]}${c.dots ? ', xóa lưới chấm' : ''}${c.lines ? ', vẽ lại nét' + (c.lines > 1 ? ' mạnh' : '') : ''}`, cost = p => speed(p.model) * p.tiles + (p.dots ? speed(p.dots.model) * p.dots.tiles : 0)
+    const keyOf = it => { const { backend, ...c } = cfg(it); return JSON.stringify(c) }, tag = c => `${KIND[c.profile === 'jpeg' ? 'art' : c.profile]}, ${c.quality === 'gop' ? 'nét gọn, tự khử nhiễu và xóa chấm' : LV[c.noise]}${c.dots ? ', xóa lưới chấm' : ''}${c.lines ? ', vẽ lại nét' + (c.lines > 1 ? ' mạnh' : '') : ''}`, cost = p => speed(p.model) * p.tiles + (p.dots ? speed(p.dots.model) * p.dots.tiles : 0)
     const speed = m => (ls.get('speed') || {})[m.id.replace(/-n\d$/, '')] || 0, learn = (m, s) => { const o = ls.get('speed') || {}; o[m.id.replace(/-n\d$/, '')] = s; ls.set('speed', o) }
 
     /* ---- khung xem: kéo vạch, phóng to, kéo ảnh ---- */
@@ -114,8 +117,7 @@
     let syn = 0
     async function sync() {
       if (dead) return; const my = ++syn
-      const flat = S.scale === 4 || S.profile === 'scan' || S.profile === 'photo'
-      root.querySelectorAll('[data-seg]').forEach(g => g.querySelectorAll('button').forEach(b => { const q = g.dataset.seg === 'quality' && flat, on = q ? b.dataset.v === 'best' : String(S[g.dataset.seg]) === b.dataset.v; b.setAttribute('aria-checked', on); b.disabled = !!busy || q }))
+      root.querySelectorAll('[data-seg]').forEach(g => g.querySelectorAll('button').forEach(b => { const q = g.dataset.seg === 'quality', v = b.dataset.v, on = (q && !can(S.quality) ? 'best' : String(S[g.dataset.seg])) === v; b.setAttribute('aria-checked', on); b.disabled = !!busy || q && !can(v); if (v === 'gop') b.title = can(v) ? 'AI của Kenrori: nét liền và gọn hơn, chạy lâu hơn' : 'Chỉ có khi phóng 4 lần, không dùng cho manga, ảnh chụp hay khi giữ lại lưới chấm' }))
       $('backend').disabled = $('best').disabled = !!busy; list()
       const go = A('run'), tr = A('try'), done = items.filter(i => i.blob || i === held), W = items.filter(i => i.key !== keyOf(i) || i.st !== 'done'), lab = go.querySelector('span')
       const fin = !busy && items.length && !W.length; go.classList.toggle('pri', !busy && !fin); A('zip').classList.toggle('pri', !!fin); A('save').classList.toggle('pri', !!fin && items.length === 1); $('est').hidden = !!busy || !!fin; go.querySelector('svg').outerHTML = ic(busy ? 'stop' : 'bolt'); tr.hidden = !!busy
@@ -134,7 +136,7 @@
         if (!good.length) { est.textContent = `${items.length > 1 ? 'Các ảnh này' : 'Ảnh này'} quá lớn để phóng ${S.scale} lần trên máy này. Tối đa khoảng ${(me.maxIn / 1e6).toFixed(1).replace('.', ',')} triệu điểm ảnh${S.scale === 4 ? ', hoặc chọn 2 lần' : ''}.`; return }
         if (fin) return
         const many = items.length > 1, secs = good.every(([, p]) => speed(p.model)) ? good.reduce((a, [, p]) => a + cost(p), 0) : 0, c = cfg(cur), pickd = S.profile === 'auto' || S.noise === 'auto' || S.dots === 'auto' && c.dots || S.lines === 'auto' && c.lines
-        est.innerHTML = [pickd ? `${many ? 'Ảnh này' : 'Tự chọn'}: <b>${tag(c)}</b>${S.noise === 'auto' && cur.auto.q ? `, vì là JPG chất lượng ${cur.auto.q}` : ''}.${S.profile === 'auto' && c.profile !== 'ink' ? ' Ảnh chụp và ảnh scan thì bạn chọn tay.' : ''}<br>` : '', secs ? `${many ? `${N(good.length)} ảnh mất khoảng` : 'Khoảng'} <b>${time(secs)}</b> trên máy này.` : `${many ? `${N(good.length)} ảnh, chia` : 'Chia'} thành <b>${N(good.reduce((a, [, p]) => a + p.tiles, 0))}</b> ô.`, need.length ? `Cần tải AI <b>${MB(need.reduce((a, m) => a + m.bytes, 11.2e6))}</b> trong lần đầu.` : 'AI đã có sẵn trên máy.', big ? `<b>${N(big)}</b> ảnh quá lớn, sẽ bỏ qua.` : ''].filter(Boolean).join(' ')
+        est.innerHTML = [pickd ? `${many ? 'Ảnh này' : 'Tự chọn'}: <b>${tag(c)}</b>${S.noise === 'auto' && cur.auto.q ? `, vì là JPG chất lượng ${cur.auto.q}` : ''}.${S.profile === 'auto' && c.profile !== 'ink' ? ' Ảnh chụp và ảnh scan thì bạn chọn tay.' : ''}<br>` : '', secs ? `${many ? `${N(good.length)} ảnh mất khoảng` : 'Khoảng'} <b>${time(secs)}</b> trên máy này.` : `${many ? `${N(good.length)} ảnh, chia` : 'Chia'} thành <b>${N(good.reduce((a, [, p]) => a + p.tiles, 0))}</b> ô.`, need.length ? `Cần tải AI <b>${MB(need.reduce((a, m) => a + m.bytes, 11.2e6))}</b> trong lần đầu.` : 'AI đã có sẵn trên máy.', !secs && good.some(([, p]) => p.model.style === 'gop') ? 'Nét gọn chạy lâu hơn nhiều nếu máy không dùng được card đồ họa, nên bấm Thử một vùng trước.' : '', big ? `<b>${N(big)}</b> ảnh quá lớn, sẽ bỏ qua.` : ''].filter(Boolean).join(' ')
       } catch (e) { est.textContent = 'Không đọc được danh sách AI. Kiểm tra mạng rồi tải lại trang.'; est.classList.add('bad'); go.disabled = true }
     }
 
@@ -208,7 +210,7 @@
             ...c, ...loads,
             onStage: (s, gpu) => { dots = s === 'dots' || dots && s !== 'run'; if (s === 'run') t0 = performance.now(); if (s === 'filter') { bar.removeAttribute('value'); say(head + 'Đang chỉnh nét lần cuối…') } if (s === 'lines') { bar.removeAttribute('value'); say(head + 'Đang vẽ lại nét…') } if (s === 'retry') { retry(gpu); L.out = L.ctx = null } },
             onTile: (out, x, y, w, h) => { L.out = out; if (cur !== it || dead) { L.ctx = null; return } if (!L.ctx) { after.width = out.width; after.height = out.height; L.ctx = after.getContext('2d'); L.ctx.drawImage(before, 0, 0, out.width, out.height); L.ctx.putImageData(out, 0, 0, 0, 0, w + x, h + y) } L.ctx.putImageData(out, 0, 0, x, y, w, h) },
-            onProgress: (d, t, ms) => { if (dots) { bar.max = Math.max(1, t); bar.value = d; return say(head + `Đang xóa lưới chấm, ${N(d)} / ${N(t)} ô`) } const rest = J.slice(n + 1).reduce((a, j) => a + (speed(j.p.model) || (d ? (performance.now() - t0) / 1000 / d : 0)) * j.p.tiles, 0), f = t ? d / t : 1; bar.max = Math.max(1, total); bar.value = past + f * p.tiles; bit(f); say(head + (d ? `Xong ${N(d)} / ${N(t)} ô${ms ? `, còn khoảng ${time(ms / 1000 + rest)}` : ''}` : 'Đang chạy AI…')) }
+            onProgress: (d, t, ms) => { if (dots) { bar.max = Math.max(1, t); bar.value = d; return say(head + `${c.quality === 'gop' ? 'Đang làm sạch ảnh' : 'Đang xóa lưới chấm'}, ${N(d)} / ${N(t)} ô`) } const rest = J.slice(n + 1).reduce((a, j) => a + (speed(j.p.model) || (d ? (performance.now() - t0) / 1000 / d : 0)) * j.p.tiles, 0), f = t ? d / t : 1; bar.max = Math.max(1, total); bar.value = past + f * p.tiles; bit(f); say(head + (d ? `Xong ${N(d)} / ${N(t)} ô${ms ? `, còn khoảng ${time(ms / 1000 + rest)}` : ''}` : 'Đang chạy AI…')) }
           })
           if (dead) return; past += p.tiles; learn(res.model, (performance.now() - t0) / 1000 / p.tiles); last = res; live = null; if (res.dots) learn(res.dots.model, res.dots.ms / 1000 / res.dots.tiles)
           if (cur === it) { after.width = res.out.width; after.height = res.out.height; after.getContext('2d').putImageData(res.out, 0, 0); held = it; it.blob = null }
@@ -247,7 +249,7 @@
       const lock = await begin('try'), box = e => { e.style.cssText = `--l:${r.x / it.w * 100}%;--t:${r.y / it.h * 100}%;--w:${r.w / it.w * 100}%;--h:${r.h / it.h * 100}%`; e.hidden = false }
       box($('tbox')); if (z <= 1.05 || r !== old?.r) { z = Math.max(1, Math.min(24, .86 / Math.max(w / it.w, h / it.h))); look((r.x + w / 2) / it.w, (r.y + h / 2) / it.h); split(50) }
       try {
-        const t = performance.now(), res = await E.sample(before.getContext('2d').getImageData(0, 0, it.w, it.h), r, { ...c, ...loads, onStage: (s, g) => { if (s === 'dots') say('Đang xóa lưới chấm…'); if (s === 'run') say('Đang thử…'); if (s === 'lines') say('Đang vẽ lại nét…'); if (s === 'retry') retry(g) }, onProgress: (d, n) => { bar.max = Math.max(1, n); bar.value = d } })
+        const t = performance.now(), res = await E.sample(before.getContext('2d').getImageData(0, 0, it.w, it.h), r, { ...c, ...loads, onStage: (s, g) => { if (s === 'dots') say(c.quality === 'gop' ? 'Đang làm sạch ảnh…' : 'Đang xóa lưới chấm…'); if (s === 'run') say('Đang thử…'); if (s === 'lines') say('Đang vẽ lại nét…'); if (s === 'retry') retry(g) }, onProgress: (d, n) => { bar.max = Math.max(1, n); bar.value = d } })
         if (dead || cur !== it) return; const cv = document.createElement('canvas'); cv.width = res.out.width; cv.height = res.out.height; cv.getContext('2d').putImageData(res.out, 0, 0)
         const now = `Thử: ${tag(c)}${c.quality === 'lite' ? ', nhẹ máy' : ''}`, same = old && old.r === r && old.now !== now
         if (same) { $('told').replaceChildren(old.cv); box($('told')) } else { $('told').replaceChildren(); $('told').hidden = true }

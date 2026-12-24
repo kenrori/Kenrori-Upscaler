@@ -137,7 +137,7 @@ async function init({ base, gpu, model, wasm }) {
   postMessage({ ready: true })
 }
 async function tile({ id, data, size, out, gray }) {
-  const input = new ort_.Tensor('float32', data, [1, 3, size, size])
+  const input = new ort_.Tensor('float32', data, [1, data.length / size / size, size, size])
   const result = await session.run({ [session.inputNames[0]]: input }), t = result[session.outputNames[0]]
   const v = t.data, n = out * out
   if (t.dims.join() !== [1, 3, out, out].join() || !Number.isFinite(v[0]) || !Number.isFinite(v[v.length - 1])) throw Error('Đầu ra AI không hợp lệ')

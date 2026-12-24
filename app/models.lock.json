@@ -1,5 +1,5 @@
 {
-  "version": "P5",
+  "version": "P6",
   "models": [
     {
       "id": "v3-2x",
@@ -774,6 +774,33 @@
       "changes": "none",
       "status": "test-approved",
       "style": "dots",
+      "level": 0
+    },
+    {
+      "id": "gop-4x",
+      "file": "gop.onnx",
+      "label": "Kenrori Nét gọn 4x",
+      "quality": "gop",
+      "scale": 4,
+      "noise": "tự xử lý",
+      "tile": [
+        112,
+        160
+      ],
+      "pad": 16,
+      "bytes": 17952807,
+      "sha256": "801888276ad9b050482c662ca3b191d43bd01327c164634ccd3f25092bfb1fd6",
+      "sourcePath": "train/merge.py",
+      "owner": "Kenrori, học tiếp từ RealESRGAN_x4plus_anime_6B của Xintao Wang",
+      "license": "BSD-3-Clause (xem ESRGAN-LICENSE)",
+      "base": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth",
+      "baseSHA256": "f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da",
+      "format": "ONNX",
+      "opset": 17,
+      "color": "RGB float32 0..1, 6 kênh: ảnh đã xóa chấm rồi ảnh gốc",
+      "changes": "none",
+      "status": "test-approved",
+      "style": "gop",
       "level": 0
     }
   ],
