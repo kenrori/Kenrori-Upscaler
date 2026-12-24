@@ -21,8 +21,8 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 | Răng cưa | 19,29 / 19,54 / 18,69 | 0,288 / 0,270 / 0,306 |
 | JPG nát | 21,73 / 20,42 / 21,56 | 0,396 / 0,283 / 0,464 |
 | Nhòe và hạt | 20,91 / 20,54 / 20,55 | 0,484 / 0,344 / 0,605 |
-| Chấm nhỏ | 17,80 / 17,29 / **18,79** | 0,560 / 0,443 / 0,616 |
-| Chấm to và JPG | 18,24 / 17,87 / **19,17** | 0,627 / 0,516 / 0,672 |
+| Chấm nhỏ | 17,80 / 17,29 / **18,79** | 0,560 / 0,443 / 0,617 |
+| Chấm to và JPG | 18,24 / 17,87 / **19,18** | 0,627 / 0,516 / 0,669 |
 
 Đọc bảng: ở ảnh có chấm, Kenrori trung thành với tranh gốc nhất nhưng còn mềm. Ở ảnh không chấm, Kenrori dùng chính model waifu2x nên chưa hơn. Chưa được nói là đã vượt cả hai.
 
