@@ -1,6 +1,6 @@
 """AI gộp: xóa chấm và phóng 4 lần trong một lượt. Khởi đầu từ dots.pt và Real-ESRGAN anime_6B (BSD-3-Clause, xinntao).
 
-    python train/merge.py <thư mục làm việc> [giây] [số tranh] [--anh <thư mục ảnh bạn có quyền dùng>]
+    python train/merge.py <thư mục làm việc> [giây] [số tranh] [--anh <thư mục ảnh bạn có quyền dùng>] [--kho <nơi để tranh tự vẽ>]
 
 Thư mục làm việc cần có dots.pt và RealESRGAN_x4plus_anime_6B.pth (bản phát hành v0.2.2.4 của xinntao/Real-ESRGAN).
 Có card đồ họa NVIDIA thì tự dùng. merge.pt được ghi đều đặn, chạy lại lệnh là học tiếp.
@@ -90,9 +90,11 @@ def loss_fn(p, mid, lo, hi):
 
 def main():
     args = sys.argv[1:]; sac = '--sac' in args and not args.remove('--sac'); extra = args[args.index('--anh') + 1] if '--anh' in args else None
-    if extra: i = args.index('--anh'); del args[i:i + 2]
+    store = args[args.index('--kho') + 1] if '--kho' in args else None  # tranh tự vẽ nặng vài GB, để ở ổ nhanh trên máy, đừng để trên Drive
+    for k in ('--anh', '--kho'):
+        if k in args: i = args.index(k); del args[i:i + 2]
     work, secs, count = Path(args[0]), float(args[1]) if len(args) > 1 else 3600, int(args[2]) if len(args) > 2 else 600
-    dev = 'cuda' if torch.cuda.is_available() else 'cpu'; n, size, lr = (16, 64, 2e-4) if dev == 'cuda' else (3, 48, 1e-4); f = work / f'gop{count}.npy'
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'; n, size, lr = (16, 64, 2e-4) if dev == 'cuda' else (3, 48, 1e-4); f = Path(store or work) / f'gop{count}.npy'
     if not f.exists():
         with ProcessPoolExecutor() as ex: np.save(f, np.stack(list(ex.map(make, range(5 * 10 ** 6, 5 * 10 ** 6 + count), chunksize=4))))
     pool = np.load(f, mmap_mode='r')
@@ -103,7 +105,8 @@ def main():
     if (work / first).exists(): st = get(first); net.load_state_dict(st['net']); at = st['step']; print('học tiếp từ bước', at)
     else: net.dots.load_state_dict(get('dots.pt')); net.up.load_state_dict(esr)
     net = net.to(dev, memory_format=torch.channels_last)
-    opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}; amp = lambda: torch.autocast(dev, torch.bfloat16, enabled=dev == 'cuda')
+    opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}; half = dev == 'cuda' and torch.cuda.get_device_capability()[0] < 8  # card đời cũ như T4 không có bf16, phải dùng fp16 kèm nhân tỉ lệ
+    amp = lambda: torch.autocast(dev, torch.float16 if half else torch.bfloat16, enabled=dev == 'cuda'); scale = torch.amp.GradScaler(dev, enabled=half)
     look = Look(work / 'vgg19.pth' if (work / 'vgg19.pth').exists() else None).to(dev)
     if sac:
         lr /= 2; judge = Judge(); judge.load_state_dict(st['judge']) if 'judge' in st else None; judge = judge.to(dev); od = torch.optim.AdamW(judge.parameters(), lr, betas=(.9, .99), weight_decay=0); bce = F.binary_cross_entropy_with_logits
@@ -113,18 +116,18 @@ def main():
     while (u := (time.time() - t0) / secs) < 1:
         for g in opt.param_groups: g['lr'] = lr * min(1, (i + 1) / 100) * (.05 + .95 * (.5 + .5 * math.cos(math.pi * u)))
         x, lo, hi = (v.to(dev, memory_format=torch.channels_last, non_blocking=True) for v in next(feed))
-        with amp(): p, mid = net(x)
-        l = loss_fn(p.float(), mid.float(), lo, hi) + (.1 if sac else .04) * look(p.float(), hi)
+        with amp(): p, mid = net(x); v = look(p, hi)
+        l = loss_fn(p.float(), mid.float(), lo, hi) + (.1 if sac else .04) * v.float()
         if sac:
             judge.requires_grad_(False)
             with amp(): j = judge(p)
             l = l + .04 * bce(j.float(), torch.ones_like(j).float())  # trọng số giám khảo thấp để khỏi bịa nét
-        opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), .5); opt.step()
+        opt.zero_grad(); scale.scale(l).backward(); scale.unscale_(opt); nn.utils.clip_grad_norm_(net.parameters(), .5); scale.step(opt)
         if sac:
             judge.requires_grad_(True); od.zero_grad()
             with amp(): a, z = judge(hi), judge(p.detach())
-            (bce(a.float(), torch.ones_like(a).float()) + bce(z.float(), torch.zeros_like(z).float())).backward(); od.step()
-        i += 1; avg += l.item(); b = min(.998, i / (i + 20))
+            scale.scale(bce(a.float(), torch.ones_like(a).float()) + bce(z.float(), torch.zeros_like(z).float())).backward(); scale.step(od)
+        scale.update(); i += 1; avg += l.item(); b = min(.998, i / (i + 20))
         for k, v in net.state_dict().items(): ema[k].lerp_(v, 1 - b)
         if i % 50 == 0: print(at + i, round(avg / 50, 5), int(time.time() - t0), 's', flush=True); avg = 0.
         if i % 200 == 0: save()
