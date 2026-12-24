@@ -39,6 +39,8 @@ Vẽ lại nét, đo bằng đúng mã trên web với 42 ảnh của đề thi 
 | Chấm to và JPG | 19,18 / 0,668 | 19,17 / 0,642 | 19,13 / 0,623 |
 | Trung bình | 20,64 / 0,478 | 20,47 / 0,448 | 20,17 / 0,429 |
 
+Phóng 2 lần, 28 ảnh có chấm, nén nát hoặc nhòe: trung bình 21,72 / 0,421 khi không vẽ lại nét, 21,79 / 0,403 ở mức Vừa, 21,70 / 0,374 ở mức Mạnh. Ảnh sạch ở mức 2 lần chưa đo.
+
 Vì ảnh sạch bị xấu đi nên Tự chọn chỉ bật mức Vừa khi ảnh có chấm hoặc cần khử nhiễu từ mức 2. LPIPS giảm nhiều hơn nếu bỏ bước vuốt dọc nét, nhưng nhìn bằng mắt thì nét lộ gợn. Tốn khoảng 13 giây cho 27 triệu điểm ảnh với 4 nhân CPU. Thử bản Python của bước này trên ảnh ra của AI gộp thì LPIPS xấu đi, 0,354 thành 0,372, nên khi đưa AI gộp vào web thì đừng tự bật.
 
 Còn dở ở P5:
