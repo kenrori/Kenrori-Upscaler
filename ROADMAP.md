@@ -31,6 +31,15 @@ Còn dở ở P5:
 - AI gộp mới học thử bằng CPU, chưa có trong web. Trung bình đề thi: PSNR 20,52 và LPIPS 0,354 (waifu2x 20,50 và 0,426, Real-ESRGAN 19,60 và 0,344), còn thua rõ ở ảnh sạch và JPG nát. Sổ Colab và bộ cài Windows chưa chạy trên card đồ họa thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
 - Xóa chấm còn để lại vài sọc rất mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
 
+Đưa AI gộp vào web, đã đo trước bằng bản học thử (ngày 24/12/2026, Chromium trên Linux, một luồng):
+
+- Phần xóa chấm trùng `app/dots.onnx` nên chỉ cần thêm phần phóng, 17,1 MiB (`train/export.py --gop`). Viền ô 16 điểm ảnh.
+- Luôn chạy cả bước xóa chấm, kể cả ảnh không có chấm: bỏ qua thì ảnh răng cưa xấu đi, LPIPS 0,288 thành 0,356.
+- CPU: 54 giây cho mỗi triệu điểm ảnh đầu ra, model waifu2x 4 lần chỉ 12 giây. Vì vậy AI gộp chỉ nên là mặc định khi có WebGPU; máy chạy bằng CPU giữ model hiện tại, trừ khi người dùng tự chọn. Muốn dùng rộng trên CPU và điện thoại thì phải dạy thêm một bản nhỏ học theo bản này.
+- WebGPU giả lập (SwiftShader) chạy được và ra kết quả trùng CPU. Tốc độ trên card thật chưa đo.
+- Việc còn lại trong `app/engine.js`: `cut()` và `worker.js` nhận 6 kênh (ảnh đã xóa chấm và ảnh gốc), `pick()` chọn AI gộp khi phóng 4 lần có WebGPU, giữ cách gọi cũ để web Kenrori không phải sửa.
+- Chưa thử: manga đen trắng muốn giữ chấm. AI gộp luôn xóa chấm nên ca này vẫn dùng model cũ.
+
 Đã thử khi dạy AI gộp, đừng lặp lại:
 
 - Cho phần xóa chấm học tiếp trong AI gộp: lần nào cũng hỏng một thứ, hoặc sọc trên khói quay lại, hoặc xóa lây nét gạch vẽ tay. Nay phần này đứng yên, chỉ phần phóng học. `app/dots.onnx` là bản trộn trọng số nửa nửa giữa bản cũ (giữ nét gạch tốt) và bản học thêm bài khói (sạch sọc). Tỉ lệ được chọn theo hai ảnh thật của chủ dự án; trộn 60% trở lên thì `qa.py` báo vùng phẳng còn gợn quá ngưỡng. Trên đề thi thì ngang bản cũ.
