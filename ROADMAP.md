@@ -28,7 +28,7 @@ Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ lo
 
 Còn dở ở P5:
 
-- AI gộp mới học thử bằng CPU, chưa có trong web. Trung bình đề thi: PSNR 20,56 và LPIPS 0,358 (waifu2x 20,50 và 0,426, Real-ESRGAN 19,60 và 0,344), còn thua rõ ở ảnh sạch và JPG nát. Sổ Colab và bộ cài Windows chưa chạy trên card đồ họa thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
+- AI gộp mới học thử bằng CPU, chưa có trong web. Trung bình đề thi: PSNR 20,52 và LPIPS 0,354 (waifu2x 20,50 và 0,426, Real-ESRGAN 19,60 và 0,344), còn thua rõ ở ảnh sạch và JPG nát. Sổ Colab và bộ cài Windows chưa chạy trên card đồ họa thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
 - Xóa chấm còn để lại vài sọc rất mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
 
 Đã thử khi dạy AI gộp, đừng lặp lại:
