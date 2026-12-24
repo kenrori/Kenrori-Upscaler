@@ -1,8 +1,8 @@
 # Lộ trình
 
-## Trạng thái hiện tại: P5, nhánh `claude/gracious-carson-yb45w6`
+## Trạng thái hiện tại: P5
 
-Đọc phần này trước khi làm tiếp. P4 đã gộp vào `main` ngày 23/12/2026 và đang chạy trên web Kenrori. P5 đã qua `qa.py`, chờ chủ dự án duyệt gộp.
+Đọc phần này trước khi làm tiếp. P5 (xóa lưới chấm, vẽ lại nét) đã gộp vào `main` ngày 24/12/2026 qua PR số 6. Việc đang làm là AI gộp, chưa có trong web.
 
 Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ loại ảnh cả hai đều làm hỏng là ảnh có lưới chấm.
 
