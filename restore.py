@@ -54,6 +54,7 @@ def restore(best_effort=False):
     for m in lock['models']:
         path = app / m['file']
         if ready(path, m['sha256']): continue
+        if m['sourcePath'].startswith('train/'): raise ValueError(f"{m['file']} nằm sẵn trong git nhưng sai mã kiểm tra. Lấy lại bằng git checkout.")
         if m['sourcePath'].startswith('https://'):
             try:
                 put(path, curl(m['sourcePath']), m['sha256'])

@@ -1,0 +1,38 @@
+name: Mã học trên Windows
+on:
+  pull_request:
+    paths: ['train/**', '.github/workflows/train.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env: { PYTHONUTF8: '1' }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Không có card thì báo rõ
+        shell: cmd
+        run: |
+          call train\HOC-AI.bat < nul > ra.txt 2>&1
+          type ra.txt
+          findstr /C:"NVIDIA" ra.txt
+      - run: python -m pip install -q torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -q "numpy<2.4" "pillow<13" "onnx<1.20"
+      - name: Tải trọng số và tranh như bộ cài
+        run: |
+          mkdir "thử học"
+          python -c "import sys,pathlib;sys.path.insert(0,'train');import hoc;w=pathlib.Path('thử học');hoc.fetch(hoc.ESR[0],w/'RealESRGAN_x4plus_anime_6B.pth',hoc.ESR[1]);hoc.art(w)"
+          python train/export.py --nguoc app/dots.onnx "thử học/dots.pt"
+      - name: Học thử vài bước bằng CPU, rồi học tiếp, rồi giai đoạn hai
+        run: |
+          python -u train/merge.py "thử học" 60 4 --anh "thử học/tranh" --tong --nhan 2
+          python -u train/merge.py "thử học" 90 4 --anh "thử học/tranh" --tong --nhan 2 | tee ra2.txt
+          grep "học tiếp từ bước" ra2.txt
+          python -u train/merge.py "thử học" 40 4 --anh "thử học/tranh" --tong --nhan 2 --sac
+          python -c "import sys,runpy;sys.path.insert(0,'train');import hoc;sys.argv=['-c','thử học','merge','sac'];exec(hoc.PACK)"
+          ls -la "thử học"

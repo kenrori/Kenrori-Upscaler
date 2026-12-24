@@ -1,6 +1,6 @@
 # Kenrori Upscaler
 
-Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong trình duyệt. Miễn phí, ảnh không rời khỏi máy. Bản P4, dùng chung cho trang riêng và mục Bộ công cụ trên web Kenrori.
+Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong trình duyệt. Miễn phí, ảnh không rời khỏi máy. Bản P5, dùng chung cho trang riêng và mục Bộ công cụ trên web Kenrori.
 
 ## Làm được gì
 
@@ -8,6 +8,8 @@ Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong 
 - Làm nhiều ảnh một lần (máy tính tối đa 60, điện thoại 20). Ảnh lỗi không làm hỏng cả lô, dừng giữa chừng vẫn giữ phần đã xong, tải tất cả bằng một tệp ZIP.
 - Thử một vùng trước khi chạy cả ảnh, so được hai lần thử với nhau.
 - Bốn loại: tranh và anime, manga và chữ, ảnh scan, ảnh chụp. Bốn mức khử nhiễu. Chế độ Tự chọn đọc chất lượng JPG để đặt mức khử nhiễu và nhận ra trang manga đen trắng. Ảnh scan và ảnh chụp phải chọn tay.
+- Xóa lưới chấm (halftone, dither) trước khi phóng, bằng AI tự huấn luyện. Tự chọn chỉ bật khi ảnh màu có lưới chấm đều; manga đen trắng giữ nguyên chấm trừ khi bạn chọn Xóa chấm.
+- Vẽ lại nét cho đỡ mờ sau khi phóng: vuốt mượt dọc theo nét rồi làm sắc mép, không thêm viền trắng, không cần tải thêm AI. Tự chọn bật khi ảnh có lưới chấm hoặc nén nát; ảnh sạch, manga và ảnh chụp thì để yên trừ khi bạn chọn Vừa hoặc Mạnh.
 - Xem toàn màn hình để so sánh trước và sau. Bấm vào số phần trăm để đưa ảnh về vừa khung.
 - Lưu thành PNG, WebP hoặc JPG.
 - Chạy nhiều luồng CPU cùng lúc (máy tính tối đa 4, điện thoại tối đa 2). Có WebGPU thì thử trước, lỗi thì tự chuyển sang CPU.
@@ -37,6 +39,28 @@ python qa.py                      # thêm --gpu để thử WebGPU giả lập, 
 
 Khi đổi model hoặc cách ghép ô, chạy thêm `python prepare.py`, `python ref.py`, `python matrix.py` rồi `bash metrics.sh > results/psnr.txt` để đối chiếu với waifu2x. Bộ mẫu trong `results/` rất nhỏ (hai nguồn ảnh, ba tình huống), không đủ để kết luận bên nào đẹp hơn.
 
+## Huấn luyện AI xóa lưới chấm
+
+Cần PyTorch, torchvision, onnx và Pillow. Tranh học do `train/data.py` tự vẽ. Thêm `--anh <thư mục>` để học cả tranh thật mà bạn có quyền dùng. Chạy được bằng CPU.
+
+Bản phát hành hiện tại (`app/dots.onnx`) học từ tranh tự vẽ và tập 3, 6, 14 của webcomic [Pepper&Carrot](https://www.peppercarrot.com) (David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Tập 16 để riêng làm đề thi, đừng cho AI học. Trọng số qua nhiều lượt học nối tiếp trong lúc mã dữ liệu còn đổi, nên chạy lại các lệnh dưới đây không ra đúng bản này.
+
+```bash
+python train/dots.py work 3300 900                      # học, trọng số ở work/dots.pt
+cp work/dots.pt work/start.pt                           # học tiếp từ trọng số này
+python train/dots.py work 5400 1000 --fine --anh tranh  # luyện kỹ chấm nhỏ và học thêm tranh thật
+python train/export.py work/dots.pt app/dots.onnx
+```
+
+`train/merge.py` là bản thử nghiệm, chưa có trong web: một AI vừa xóa chấm vừa phóng 4 lần, khởi đầu từ Real-ESRGAN anime (BSD-3-Clause). Nên học bằng card đồ họa:
+
+- **Windows có card NVIDIA từ 4 GB:** cài Python 3.12 bản 64-bit, tải mã về, giải nén rồi bấm đúp `train/HOC-AI.bat`. Bộ cài để mọi thứ trong thư mục `kenrori-ai` (ở thư mục người dùng, hoặc ổ khác nếu ổ đó hết chỗ), cần khoảng 15 GB trống. Mặc định học 5 giờ rồi 3 giờ cho giai đoạn hai; muốn đổi thì gọi `train\HOC-AI.bat 10 5`. Bấm Ctrl+C để dừng, chạy lại là học tiếp. Học xong lấy `kenrori-ai-ket-qua.zip`.
+- **Không có card NVIDIA:** mở `train/colab.ipynb` trên Google Colab rồi bấm Runtime → Run all. Học 2,5 giờ rồi 1 giờ cho giai đoạn hai, kết quả tự tải xuống. Cho phép dùng Google Drive thì bị ngắt vẫn học tiếp được.
+
+Bộ cài tải tập 3, 6, 8, 10, 12, 14 và 18 của Pepper&Carrot làm tranh học. `train/exam.py` chấm điểm với waifu2x và Real-ESRGAN trên tranh chưa từng học.
+
+Xuất xong phải ghi lại kích thước và SHA-256 của `dots.onnx` trong `app/models.lock.json`.
+
 ## Cấu trúc
 
 | Tệp | Việc |
@@ -45,6 +69,8 @@ Khi đổi model hoặc cách ghép ô, chạy thêm `python prepare.py`, `pytho
 | `app/worker.js` | Chạy AI trên từng ô, lọc nét sau khi ghép |
 | `app/ui.js`, `app/ui.css` | Giao diện, gắn vào trang bất kỳ |
 | `app/models.lock.json` | Danh sách model, nguồn, kích thước, mã SHA-256 |
+| `app/dots.onnx` | AI xóa lưới chấm của dự án, nằm sẵn trong git |
+| `train/` | Sinh dữ liệu, huấn luyện và xuất AI xóa lưới chấm |
 | `build.py` | Gom `dist/`, loại model bị thiếu |
 
 Nhúng vào trang khác:

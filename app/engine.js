@@ -1,12 +1,13 @@
-/* Kenrori Upscaler P4 - bộ máy phóng ảnh, dùng chung cho trang riêng và web Kenrori.
+/* Kenrori Upscaler P5 - bộ máy phóng ảnh, dùng chung cho trang riêng và web Kenrori.
    KUEngine.create(base) -> { models(), plan(), run(), sample(), trySize(), cancel(), dispose(), cached(), clearCache() }
-   Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite, backend auto|cpu|gpu
-   KUEngine.guess(tệp, ImageData) đoán loại ảnh và mức khử nhiễu.
+   Lựa chọn: scale 2|4, profile art|ink|scan|photo (jpeg là tên cũ), noise 0..3, quality best|art|lite, backend auto|cpu|gpu, dots true: xóa lưới chấm trước khi phóng, lines 0|1|2: vẽ lại nét sau khi phóng (không, vừa, mạnh)
+   KUEngine.guess(tệp, ImageData) đoán loại ảnh, mức khử nhiễu, có lưới chấm (dots) và đen trắng hoàn toàn (mono) hay không.
    Ảnh chỉ nằm trong máy: mạng chỉ dùng để tải thư viện và model. */
 (() => {
   const CACHE = 'kenrori-upscaler-v1', OVER = 8 // số điểm ảnh đầu vào hai ô liền nhau dùng chung
   const hex = b => Array.from(new Uint8Array(b), v => v.toString(16).padStart(2, '0')).join('')
   const bound = (x, n) => x < 0 ? 0 : x >= n ? n - 1 : x
+  const mirror = (x, n) => bound(x < 0 ? -x : x >= n ? 2 * n - 2 - x : x, n) // lưới chấm phải nối tiếp qua mép ảnh, lặp lại điểm ở mép thì AI tưởng là nét
   class Cancelled extends Error { constructor() { super('Đã hủy'); this.name = 'Cancelled' } }
 
   const device = () => {
@@ -52,12 +53,44 @@
     const k = w * h / 8, f = A => { const M = [...A].map(v => v / k), S = M.slice().sort((a, b) => a - b); return M[7] / ((S[3] + S[4]) / 2 + .15) }
     return (f(X) + f(Y)) / 2
   }
+  /* Tìm lưới chấm (halftone, dither): chấm lặp đều thành đỉnh nhọn trong phổ, và mọi chỗ trong ảnh cùng một nhịp.
+     Hai cách đo: chấm đậm chiếm phần lớn năng lượng của ô; chấm nhỏ mà nhạt thì bị nét mực át, nên tìm cặp đỉnh
+     vuông góc nhô hẳn lên so với xung quanh. Trả về phần diện tích có chấm (0..1). Nét gạch một chiều và hoa văn lặp thưa không tính. */
+  function dotted({ width: w, height: h, data: p }) {
+    const N = 64, H = Float64Array.from({ length: N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / N)), hits = [], faint = []; let seen = 0
+    const fft = (re, im, o, st) => {
+      for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { const a = o + i * st, c = o + j * st; [re[a], re[c]] = [re[c], re[a]]; [im[a], im[c]] = [im[c], im[a]] } }
+      for (let L = 2; L <= N; L <<= 1) for (let k = 0; k < L / 2; k++) { const c = Math.cos(2 * Math.PI * k / L), s = -Math.sin(2 * Math.PI * k / L); for (let i = k; i < N; i += L) { const a = o + i * st, b = a + L / 2 * st, x = re[b] * c - im[b] * s, y = re[b] * s + im[b] * c; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y } }
+    }
+    for (let by = 0; by + N <= h; by += N) for (let bx = 0; bx + N <= w; bx += N) {
+      const re = new Float64Array(N * N), im = new Float64Array(N * N); let m = 0
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = 4 * ((by + y) * w + bx + x); m += re[y * N + x] = p[i + 3] < 128 ? 0 : (p[i] + p[i + 1] + p[i + 2]) / 3 }
+      m /= N * N; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) re[y * N + x] = (re[y * N + x] - m) * H[y] * H[x]
+      for (let y = 0; y < N; y++) fft(re, im, y * N, 1); for (let x = 0; x < N; x++) fft(re, im, x, N)
+      const E = (u, v) => { const k = (v & 63) * N + (u & 63); return re[k] * re[k] + im[k] * im[k] }, near = (u, v) => { let t = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) t += E(u + a, v + b); return t }
+      let all = 0; const C = []; for (let v = -32; v < 32; v++) for (let u = 0; u <= 32; u++) { const r = Math.hypot(u, v); if (r < 8) continue; const e = E(u, v); all += e * (u && u < 32 ? 2 : 1); C.push([e, u, v]) }
+      seen++; if (all < 2e7) continue // vùng gần như trơn
+      const tall = []; for (const c of C) {
+        const [e, u, v] = c; if (Math.hypot(u, v) < 14 || u % 8 === 0 && v === 0 || u === 0 && v % 8 === 0) continue // bội của 8 trên trục là viền ô JPG
+        let t = 0; for (let b = -5; b <= 5; b++) for (let a = -5; a <= 5; a++) if (Math.abs(a) > 2 || Math.abs(b) > 2) t += E(u + a, v + b)
+        if (e > t / 96 * 14) tall.push(c)
+      }
+      tall.sort((a, b) => b[0] - a[0]); pair: for (const a of tall.slice(0, 12)) for (const b of tall.slice(0, 12)) { const ra = Math.hypot(a[1], a[2]), rb = Math.hypot(b[1], b[2]); if (a !== b && Math.abs(ra - rb) < 1.6 && Math.abs(a[1] * b[1] + a[2] * b[2]) / ra / rb < .12) { faint.push([a, b]); break pair } }
+      let A = C[0]; for (const c of C) if (c[0] > A[0]) A = c
+      let B = null; for (const c of C) { const x = Math.abs(A[1] * c[2] - A[2] * c[1]) / Math.hypot(A[1], A[2]) / Math.hypot(c[1], c[2]); if (x > .5 && (!B || c[0] > B[0])) B = c }
+      const a = near(A[1], A[2]), b = near(B[1], B[2]), nyq = A[1] > 28 && Math.abs(A[2]) > 28
+      if ((nyq ? a : 2 * (a + b)) / all > .4 && (nyq || b > a * .2)) hits.push([A, B])
+    }
+    const same = (a, b) => Math.min(Math.hypot(a[1] - b[1], a[2] - b[2]), Math.hypot(a[1] + b[1], a[2] + b[2])) < 1.6
+    const share = L => { let top = 0; for (const [f] of L) top = Math.max(top, L.filter(([a, b]) => same(a, f) || same(b, f)).length); return seen && top > L.length * .6 ? top / seen : 0 }
+    return Math.max(share(hits), share(faint))
+  }
   /* img: ảnh hoặc một mảng ở giữa ảnh, cắt ở tọa độ chia hết cho 8. Không đoán ảnh scan và ảnh chụp vì dễ nhầm */
   async function guess(file, img) {
     const b = new Uint8Array(await file.slice(0, 262144).arrayBuffer()), q = jpegQ(b), lossy = b[0] === 82 && b[8] === 87 && String.fromCharCode(...b.slice(12, 16)) === 'VP8 ', p = img.data
     let gray = 0, edge = 0, n = 0; for (let i = 0; i < p.length; i += 4 * 7) { if (p[i + 3] < 128) continue; const a = p[i], c = p[i + 1], d = p[i + 2]; n++; if (Math.max(a, c, d) - Math.min(a, c, d) <= 12) { gray++; if (c > 225 || c < 40) edge++ } }
     const k = q ? 0 : blocky(img), noise = q ? (q >= 95 ? 0 : q >= 78 ? 1 : q >= 45 ? 2 : 3) : k > 1.25 ? 3 : k > 1.12 ? 2 : lossy ? 1 : 0
-    return { profile: n && gray / n > .97 && edge / n > .4 ? 'ink' : 'art', noise, q }
+    return { profile: n && gray / n > .97 && edge / n > .4 ? 'ink' : 'art', noise, q, dots: dotted(img) > .25, mono: n > 0 && gray / n > .97 }
   }
 
   function create(base) {
@@ -103,8 +136,10 @@
       return P
     }
 
-    async function pick({ scale, quality, noise, profile }) {
-      const style = profile === 'scan' || profile === 'photo' ? profile : 'art', want = Math.min(3, Math.max(0, +noise || 0))
+    async function pick({ scale, quality, noise, profile, dots }) {
+      // Nét còn lại sau khi xóa chấm hay bị răng cưa, model scan vuốt mượt hơn model tranh
+      const swap = dots && quality !== 'lite' && (!profile || profile === 'art' || profile === 'jpeg')
+      const style = swap ? 'scan' : profile === 'scan' || profile === 'photo' ? profile : 'art', want = Math.min(3, Math.max(swap ? 1 : 0, +noise || 0))
       const all = (await getManifest()).models.filter(m => m.status === 'test-approved' && m.scale === scale && (m.style || 'art') === style)
       // Bản dựng thiếu đúng mức khử nhiễu này thì lấy mức gần nhất
       const near = Math.min(...all.map(m => Math.abs(m.level - want))), L = all.filter(m => Math.abs(m.level - want) === near)
@@ -112,12 +147,13 @@
     }
     /* Ước tính trước khi chạy: số ô, kích thước ra, có vượt giới hạn máy không */
     async function plan(w, h, opt) {
-      const m = await pick(opt), d = device(), T = m.tile[d.small ? 0 : 1], step = T - 2 * m.pad - OVER, c = n => Math.max(1, Math.ceil((n - OVER) / step))
-      return { model: m, tile: T, tiles: c(w) * c(h), width: w * m.scale, height: h * m.scale, tooBig: w * h * m.scale * m.scale > d.maxOut, maxIn: Math.floor(d.maxOut / m.scale / m.scale), device: d }
+      const m = await pick(opt), d = device(), dm = opt.dots && (await getManifest()).models.find(m => m.style === 'dots')
+      const size = m => { const T = m.tile[d.small ? 0 : 1], step = T - 2 * m.pad - OVER, c = n => Math.max(1, Math.ceil((n - OVER) / step)); return { model: m, tile: T, tiles: c(w) * c(h) } }
+      return { ...size(m), dots: dm ? size(dm) : null, width: w * m.scale, height: h * m.scale, tooBig: w * h * m.scale * m.scale > d.maxOut, maxIn: Math.floor(d.maxOut / m.scale / m.scale), device: d }
     }
 
     async function attempt(img, m, T, gpu, count, J, opt) {
-      const { width: w, height: h, data: src } = img, s = m.scale, core = T - 2 * m.pad, step = core - OVER, side = core * s, feather = OVER * s
+      const { width: w, height: h, data: src } = img, s = m.scale, keep = m.style === 'dots', edge = keep ? mirror : bound, core = T - 2 * m.pad, step = core - OVER, side = core * s, feather = OVER * s
       const nx = Math.max(1, Math.ceil((w - OVER) / step)), ny = Math.max(1, Math.ceil((h - OVER) / step))
       opt.onStage?.('load', gpu)
       const P = await getPool(m, gpu, count, (a, b) => opt.onLoad?.(a, b), J.signal); if (J.signal.aborted) throw new Cancelled()
@@ -125,8 +161,8 @@
       const rgb = clear ? bleed(img) : src, out = new ImageData(w * s, h * s), O = out.data, W = w * s
       const at = (tx, ty) => [tx * step - m.pad, ty * step - m.pad]
       // Ô trơn một màu thì tô luôn, không cần gọi AI
-      const flat = (arr, tx, ty, chans) => { const [x0, y0] = at(tx, ty); let ref = -1; for (let j = 0; j < T; j++) { const r = bound(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + bound(x0 + i, w)); let v = 0; for (const c of chans) v = v * 256 + arr[k + c]; if (ref < 0) ref = v; else if (v !== ref) return -1 } } return ref }
-      const cut = (arr, tx, ty, gray) => { const [x0, y0] = at(tx, ty), A = T * T, d = new Float32Array(3 * A); for (let j = 0; j < T; j++) { const r = bound(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + bound(x0 + i, w)), o = j * T + i; if (gray) d[o] = d[A + o] = d[2 * A + o] = arr[k + 3] / 255; else { d[o] = arr[k] / 255; d[A + o] = arr[k + 1] / 255; d[2 * A + o] = arr[k + 2] / 255 } } } return d }
+      const flat = (arr, tx, ty, chans) => { const [x0, y0] = at(tx, ty); let ref = -1; for (let j = 0; j < T; j++) { const r = edge(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + edge(x0 + i, w)); let v = 0; for (const c of chans) v = v * 256 + arr[k + c]; if (ref < 0) ref = v; else if (v !== ref) return -1 } } return ref }
+      const cut = (arr, tx, ty, gray) => { const [x0, y0] = at(tx, ty), A = T * T, d = new Float32Array(3 * A); for (let j = 0; j < T; j++) { const r = edge(y0 + j, h) * w; for (let i = 0; i < T; i++) { const k = 4 * (r + edge(x0 + i, w)), o = j * T + i; if (gray) d[o] = d[A + o] = d[2 * A + o] = arr[k + 3] / 255; else { d[o] = arr[k] / 255; d[A + o] = arr[k + 1] / 255; d[2 * A + o] = arr[k + 2] / 255 } } } return d }
       const paint = (tx, ty, R) => {
         const X = tx * step * s, Y = ty * step * s, ew = Math.min(side, W - X), eh = Math.min(side, h * s - Y)
         for (let j = 0; j < eh; j++) {
@@ -142,7 +178,7 @@
       const N = nx * ny, res = new Array(N), Q = []; let next = 0, left = 0
       for (let i = 0; i < N; i++) {
         const tx = i % nx, ty = i / nx | 0, R = res[i] = { need: 0, av: 255 }
-        if (clear) { const f = flat(src, tx, ty, [3]); if (f >= 0) R.av = f; else { Q.push({ i, tx, ty, gray: true }); R.need++ } }
+        if (clear) { const f = flat(src, tx, ty, [3]); if (f >= 0) R.av = f; else if (!keep) { Q.push({ i, tx, ty, gray: true }); R.need++ } }
         if (R.av === 0 && !R.need) { R.rgb = [0, 0, 0]; continue }
         const f = flat(rgb, tx, ty, [0, 1, 2]); if (f >= 0) R.rgb = [f >> 16, f >> 8 & 255, f & 255]; else { Q.push({ i, tx, ty, gray: false }); R.need++ }
       }
@@ -168,10 +204,32 @@
         const add = w => { live++; feed(w) }
         opt.onStage?.('run', gpu); watch(); P.onWorker = add; P.workers.slice().forEach(add)
       }).finally(() => { P.onWorker = null })
+      if (keep) { for (let i = 3; i < O.length; i += 4) O[i] = src[i]; return out }
       if (opt.profile === 'ink' || opt.profile === 'jpeg') {
         opt.onStage?.('filter', gpu); const f = spawn()
         try { return await new Promise((ok, no) => { J.signal.addEventListener('abort', () => no(new Cancelled()), { once: true }); f.onerror = () => no(Error('Không lọc được ảnh')); f.onmessage = ({ data }) => data.error ? no(Error(data.error)) : ok(data.out); f.postMessage({ type: 'filter', profile: opt.profile, scale: s, input: opt.profile === 'ink' ? img : null, out }, [out.data.buffer]) }) } finally { f.terminate() }
       }
+      return out
+    }
+
+    /* Vẽ lại nét trên ảnh đã phóng, sửa thẳng vào out. Chia thành dải ngang cho nhiều luồng; dải nào cũng cắt từ ảnh chưa sửa nên không lộ chỗ nối */
+    async function lines(out, s, level, count, J, opt) {
+      const w = out.width, h = out.height, D = out.data, M = 9 * s, H = 64 * s, N = Math.ceil(h / H), hold = [], again = []; let next = 0, wrote = 0, crew = [], spare = true
+      opt.onStage?.('lines'); if (J.signal.aborted) throw new Cancelled()
+      try {
+        await new Promise((ok, no) => {
+          J.signal.addEventListener('abort', () => no(new Cancelled()), { once: true })
+          const feed = k => {
+            const i = again.length ? again.pop() : next < N ? next++ : -1; k.idle = i < 0; if (k.idle) return
+            const a = Math.max(0, i * H - M), b = Math.min(h, (i + 1) * H + M), data = D.slice(4 * w * a, 4 * w * b)
+            k.onerror = () => lost(k, i, 'Trình duyệt thiếu bộ nhớ'); k.onmessage = ({ data }) => { if (data.error) return lost(k, i, data.error); hold[i] = data.px; feed(k); flush() }
+            k.postMessage({ type: 'lines', id: i, data, w, h: b - a, from: i * H - a, rows: Math.min(H, h - i * H), scale: s, level }, [data.buffer])
+          }
+          const flush = () => { while (hold[wrote] && (next > wrote + 1 || wrote === N - 1)) { D.set(hold[wrote], 4 * w * wrote * H); opt.onTile?.(out, 0, wrote * H, w, Math.min(H, h - wrote * H)); hold[wrote++] = null } if (wrote === N) ok() }
+          const lost = (k, i, why) => { k.terminate(); crew = crew.filter(x => x !== k); again.push(i); const free = crew.find(x => x.idle); if (free) feed(free); else if (!crew.length) { if (!spare) return no(Error(why)); spare = false; crew = [spawn()]; feed(crew[0]) } }
+          crew = Array.from({ length: Math.min(N, count) }, spawn); crew.slice().forEach(feed)
+        })
+      } finally { crew.forEach(k => k.terminate()) }
       return out
     }
 
@@ -182,22 +240,28 @@
         if (p.tooBig) throw Error('Ảnh quá lớn cho máy này.')
         let gpu = false
         if (opt.backend !== 'cpu' && navigator.gpu) try { const a = await navigator.gpu.requestAdapter(); gpu = !!a && (opt.backend === 'gpu' || !(a.isFallbackAdapter ?? a.info?.isFallbackAdapter)) } catch (e) { }
-        const small = m.tile[0], ways = [...(gpu ? [[true, p.tile, 1]] : []), [false, p.tile, d.workers], ...(p.tile !== small || d.workers > 1 ? [[false, small, 1]] : [])]
-        for (const [i, [g, T, n]] of ways.entries()) try {
-          const t = performance.now(), out = await attempt(img, m, T, g, opt.workers || n, J, opt)
-          idle = setTimeout(kill, 90000); return { out, model: m, gpu: g, workers: pool?.workers.length || 1, tile: T, ms: performance.now() - t }
-        } catch (e) {
-          kill(); if (J.signal.aborted || e.name === 'Cancelled' || e.name === 'AbortError') throw new Cancelled()
-          if (i === ways.length - 1 || /mã kiểm tra|Không tải được/.test(e.message)) throw e
-          opt.onStage?.('retry', g, e.message)
+        const pass = async (img, { model: m, tile }, opt) => {
+          const small = m.tile[0], ways = [...(gpu ? [[true, tile, 1]] : []), [false, tile, d.workers], ...(tile !== small || d.workers > 1 ? [[false, small, 1]] : [])]
+          for (const [i, [g, T, n]] of ways.entries()) try {
+            const t = performance.now(), out = await attempt(img, m, T, g, opt.workers || n, J, opt)
+            return { out, model: m, gpu: g, workers: pool?.workers.length || 1, tile: T, ms: performance.now() - t }
+          } catch (e) {
+            kill(); if (J.signal.aborted || e.name === 'Cancelled' || e.name === 'AbortError') throw new Cancelled()
+            if (i === ways.length - 1 || /mã kiểm tra|Không tải được/.test(e.message)) throw e
+            opt.onStage?.('retry', g, e.message)
+          }
         }
+        // Xóa chấm chạy trước ở cỡ gốc: để AI phóng thấy chấm thì nó sẽ vẽ chấm cho nét thêm
+        let dots = null
+        if (p.dots) { const r = await pass(img, p.dots, { ...opt, onTile: null, onStage: (s, ...a) => opt.onStage?.(s === 'run' ? 'dots' : s, ...a) }); img = r.out; dots = { model: r.model, ms: r.ms, tiles: p.dots.tiles } }
+        const res = await pass(img, p, opt); if (+opt.lines) res.out = await lines(res.out, m.scale, +opt.lines, opt.workers || d.workers, J, opt); idle = setTimeout(kill, 90000); return { ...res, dots }
       } finally { if (job === J) job = null }
     }
     /* Thử một vùng: chạy AI trên phần r = {x, y, w, h} kèm viền xung quanh, trả về đúng phần đó đã phóng */
-    const RIM = 16
-    async function trySize(opt) { const m = await pick(opt), T = m.tile[device().small ? 0 : 1], c = T - 2 * m.pad; return 2 * c - OVER - 2 * RIM }
+    const rim = opt => opt.dots ? 40 : 16
+    async function trySize(opt) { const m = await pick(opt), T = m.tile[device().small ? 0 : 1], c = T - 2 * m.pad; return 2 * c - OVER - 2 * rim(opt) }
     async function sample(img, r, opt) {
-      const x0 = Math.max(0, r.x - RIM), y0 = Math.max(0, r.y - RIM), x1 = Math.min(img.width, r.x + r.w + RIM), y1 = Math.min(img.height, r.y + r.h + RIM), w = x1 - x0, c = new ImageData(w, y1 - y0)
+      const RIM = rim(opt), x0 = Math.max(0, r.x - RIM), y0 = Math.max(0, r.y - RIM), x1 = Math.min(img.width, r.x + r.w + RIM), y1 = Math.min(img.height, r.y + r.h + RIM), w = x1 - x0, c = new ImageData(w, y1 - y0)
       for (let y = y0; y < y1; y++) c.data.set(img.data.subarray(4 * (y * img.width + x0), 4 * (y * img.width + x1)), 4 * (y - y0) * w)
       const res = await run(c, { ...opt, onTile: null }), s = res.model.scale, o = new ImageData(r.w * s, r.h * s), sx = (r.x - x0) * s, sy = (r.y - y0) * s
       for (let y = 0; y < o.height; y++) o.data.set(res.out.data.subarray(4 * ((y + sy) * res.out.width + sx), 4 * ((y + sy) * res.out.width + sx + o.width)), 4 * y * o.width)
@@ -206,7 +270,7 @@
     return {
       base, device, plan, run, sample, trySize, models: async () => (await getManifest()).models, busy: () => !!job,
       cancel() { job?.abort(); kill() }, dispose() { job?.abort(); kill() },
-      async cached(opt) { try { const m = await pick(opt), c = await caches.open(CACHE); return !!(await c.match(base + m.file + '?sha=' + m.sha256.slice(0, 16))) } catch (e) { return false } },
+      async cached(opt) { try { const m = opt.sha256 ? opt : await pick(opt), c = await caches.open(CACHE); return !!(await c.match(base + m.file + '?sha=' + m.sha256.slice(0, 16))) } catch (e) { return false } },
       clearCache: () => caches.delete(CACHE)
     }
   }

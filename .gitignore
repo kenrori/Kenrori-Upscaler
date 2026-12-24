@@ -4,6 +4,7 @@ __pycache__/
 .cache/
 dist/
 app/*.onnx
+!app/dots.onnx
 app/ort*
 bench/*.onnx
 bench/ort*
