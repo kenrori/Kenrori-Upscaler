@@ -168,12 +168,12 @@ def hatch(I, L, n, s, U):
     y, x = torch.meshgrid(torch.arange(n) / s, torch.arange(n) / s, indexing='ij'); a = U() * math.pi; H = torch.zeros(n, n); g = 4.2 + 4.8 * U() ** 1.5
     for t in (a, a + math.pi / 2 + .5 * (U() - .5))[:1 + (U() < .75)]:
         u = x * math.cos(t) + y * math.sin(t); v = -x * math.sin(t) + y * math.cos(t); u = u + 1.6 * (field(n, n, 3) - .5) * g * .5 + 500 * g; k = (u / g).long() % 997
-        r = torch.rand(3, 997, generator=GEN); w = g * (.12 + .22 * U()) * (.6 + .8 * r[1][k]); d = (u % g - g * (.5 + .3 * (r[0][k] - .5))).abs(); on = torch.sin(v / (g * (3 + 9 * U())) + 6.283 * r[2][k]) > -1.2 + .9 * U()
+        r = torch.rand(3, 997, generator=GEN); w = (g * (.12 + .22 * U()) * (.6 + .8 * r[1][k])).clamp(min=.9); d = (u % g - g * (.5 + .3 * (r[0][k] - .5))).abs(); on = torch.sin(v / (g * (3 + 9 * U())) + 6.283 * r[2][k]) > -1.2 + .9 * U()
         H = torch.maximum(H, ((w / 2 - d) * 2.5 + .5).clamp(0, 1) * on)
     if U() < .6: H = H * ((field(n, n) - .25 - .3 * U()) * 8).clamp(0, 1)
-    H = H * (.55 + .45 * U()); ink = I.mean((1, 2), keepdim=True) * .25 * U(); return I * (1 - H) + ink * H, torch.maximum(L, H[None])
+    H = H * (.75 + .25 * U()); ink = I.mean((1, 2), keepdim=True) * .15 * U(); return I * (1 - H) + ink * H, torch.maximum(L, H[None])
 
-def screen(I, L, U, faint=False):
+def screen(I, L, U, faint=False, keep=False):
     """I: 3xHxW sạch, L: mặt nạ nét. Trả (ảnh đã phủ chấm, có phải đen trắng không); trung bình vùng vẫn bằng I."""
     _, h, w = I.shape; soft = 60 if U() < (.7 if FINE else .5) else 3 + 9 * U()
     dot = lambda t: ((t - threshold(None, h, w, U)) * soft + .5).clamp(0, 1) * (t > .02) + 0
@@ -193,7 +193,7 @@ def screen(I, L, U, faint=False):
     if faint: O = I + (O - I) * (.06 + .5 * U() ** 1.5)
     elif U() < .2: O = I + (O - I) * (.2 + .6 * U())   # chấm nhạt, gần tiệp màu nền
     elif U() < .25: O = I + (O - I) * (.1 + .9 * field(h, w))   # chỗ đậm chỗ nhạt, như khói, mây in chồng nhiều lớp
-    if U() < .6: M = (L * 1.5).clamp(0, 1); O = O * (1 - M) + I * M     # nét vẽ đè lên trên chấm
+    if U() < .6 or keep: M = (L * 1.5).clamp(0, 1); O = O * (1 - M) + I * M     # nét vẽ đè lên trên chấm
     if U() < .45:   # chỉ một phần tranh có chấm
         z = F.interpolate(torch.rand(1, 1, 4, 4, generator=GEN), (h, w), mode='bicubic')[0, 0]; M = (z > .35 + .3 * U()).float(); O = O * M + I * (1 - M)
     return O, False
@@ -207,14 +207,15 @@ def jpeg(x, q): return decode_jpeg(encode_jpeg((x.clamp(0, 1) * 255 + .5).byte()
 def spoil(hi, line, s, U):
     """Làm hỏng ảnh to như ngoài đời để tạo đầu vào nhỏ hơn s lần. Trả (đầu vào, ảnh nhỏ sạch, ảnh to đích)."""
     h = hi.shape[-1] // s; fog = U() < .15; hi = smoke(hi, line, hi.shape[-1], s, U) if fog else hi
-    if U() < .15: hi, line = hatch(hi, line, hi.shape[-1], s, U)
+    drawn = U() < .15
+    if drawn: hi, line = hatch(hi, line, hi.shape[-1], s, U)
     lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
     if k < .3: y, x = int(U() * s), int(U() * s); O = src[:, y::s, x::s]                                    # răng cưa
     elif k < .55: O = F.avg_pool2d(src, s)
     else: O = F.interpolate(src[None], (h, h), mode='bicubic' if k < .85 else 'bilinear', antialias=True)[0].clamp(0, 1)
     if not fog and U() < .25: return (O * 255).round() / 255, lo, hi                                                     # ảnh vốn sạch thì đừng phá
     if U() < (.85 if fog else .5):
-        O, gray = screen(O, L[0], U, fog and U() < .75)
+        O, gray = screen(O, L[0], U, fog and U() < .75, drawn)  # mực gạch bóng đen liền dưới lớp chấm; để chấm đè nát thì AI chỉ biết vuốt mờ
         if gray: hi, lo = hi.mean(0).expand_as(hi), lo.mean(0).expand_as(lo)
     if U() < .2: O = blur(O, .3 + .7 * U())
     if U() < .15: O = (O + (.4 + 1.2 * U()) * (O - blur(O, .8 + U()))).clamp(0, 1)                           # làm nét quá tay, sinh viền trắng

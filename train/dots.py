@@ -34,9 +34,9 @@ def batch(pool, r, n, size):
     for _ in range(n):
         a = pool[int(r.integers(len(pool)))]; y, x = r.integers(0, a.shape[0] - 2 * size + 1, 2); a = np.rot90(a[y:y + 2 * size, x:x + 2 * size], int(r.integers(4)))
         if U() < .5: a = a[:, ::-1]
-        t = torch.from_numpy(a.copy()).permute(2, 0, 1).float() / 255; t = torch.cat([t[:3][torch.from_numpy(r.permutation(3))], t[3:]]); fog = U() < .15; t = torch.cat([data.smoke(t[:3], t[3:], 2 * size, 2, U), t[3:]]) if fog else t; t = torch.cat(data.hatch(t[:3], t[3:], 2 * size, 2, U)) if U() < .15 else t; fine = F.avg_pool2d(t, 2); k = U()
+        t = torch.from_numpy(a.copy()).permute(2, 0, 1).float() / 255; t = torch.cat([t[:3][torch.from_numpy(r.permutation(3))], t[3:]]); fog = U() < .15; t = torch.cat([data.smoke(t[:3], t[3:], 2 * size, 2, U), t[3:]]) if fog else t; drawn = U() < .15; t = torch.cat(data.hatch(t[:3], t[3:], 2 * size, 2, U)) if drawn else t; fine = F.avg_pool2d(t, 2); k = U()
         # Ảnh thật hay bị răng cưa: lấy mẫu thô làm đầu vào, đích vẫn là bản mượt
-        raw = t[:, int(U() * 2)::2, int(U() * 2)::2] if U() < .4 else fine; O, gray = (raw[:3], False) if k < .18 else data.screen(raw[:3], raw[3], U, fog and U() < .75); G = fine[:3].mean(0).expand(3, size, size) if gray else fine[:3]
+        raw = t[:, int(U() * 2)::2, int(U() * 2)::2] if U() < .4 and not drawn else fine; O, gray = (raw[:3], False) if k < .18 else data.screen(raw[:3], raw[3], U, fog and U() < .75, drawn); G = fine[:3].mean(0).expand(3, size, size) if gray else fine[:3]
         if U() < .3: s = .3 + .5 * U(); g = torch.exp(-torch.arange(-2, 3) ** 2 / (2 * s * s)); g = (g[:, None] * g / g.sum() ** 2).expand(3, 1, 5, 5); O = F.conv2d(F.pad(O[None], (2,) * 4, mode='replicate'), g, groups=3)[0]
         if U() < .4: O = decode_jpeg(encode_jpeg((O.clamp(0, 1) * 255 + .5).byte().contiguous(), int(r.integers(65, 98)))).float() / 255
         X.append((O.clamp(0, 1) * 255).round() / 255); Y.append(G)
