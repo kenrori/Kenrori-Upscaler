@@ -82,13 +82,19 @@ def learn(cmd):
     old = signal.signal(signal.SIGINT, lambda *_: None)
     try: code = subprocess.Popen(cmd).wait()
     finally: signal.signal(signal.SIGINT, old)
-    if code == 3: print('\nBài học đã được lưu. Chạy lại HOC-AI.bat để học tiếp.'); raise SystemExit(0)
+    if code == 3: print('\nBài học đã được lưu. Chạy lại là học tiếp.'); raise SystemExit(0)
     if code: stop('Lượt học bị lỗi. Hãy chụp lại phần chữ phía trên. Bài học lưu lần gần nhất vẫn còn, chạy lại là học tiếp.')
 
 PACK = """import sys,torch
 for a in sys.argv[2:]:
     s=torch.load(sys.argv[1]+'/'+a+'.pt',map_location='cpu',weights_only=True)
     torch.save({'net':{k:v.half() for k,v in s['net'].items()},'step':s['step'],'cach':3,'giay':s.get('giay',0.)},sys.argv[1]+'/'+a+'-nho.pt'); print(a,'đã học',s['step'],'bước')"""
+
+def pack(py, work, got):
+    if subprocess.call([py, '-c', PACK, str(work), *got]): stop('Không gói được kết quả')
+    out = work / 'kenrori-ai-ket-qua.zip'
+    with zipfile.ZipFile(out, 'w') as z: [z.write(work / f'{g}-nho.pt', f'{g}.pt') for g in got]
+    [(work / f'{g}-nho.pt').unlink() for g in got]; print(f'\nHỌC XONG. Gửi lại tệp này: {out} ({out.stat().st_size / 1e6:.0f} MB)', flush=True); return out
 
 def main():
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8')
@@ -100,10 +106,7 @@ def main():
         run = lambda hours, *more: learn([py, '-u', str(HERE / 'merge.py'), str(work), str(hours * 3600), '600', '--anh', str(pics), '--tong', *more])
         print(f'\nGiai đoạn một: {one:g} giờ. Bấm Ctrl+C để dừng lúc nào cũng được, bài học vẫn được lưu.', flush=True); run(one); got = ['merge']
         if two > 0: print(f'\nGiai đoạn hai: {two:g} giờ, học nét gọn hơn', flush=True); run(two, '--sac'); got.append('sac')
-        if subprocess.call([py, '-c', PACK, str(work), *got]): stop('Không gói được kết quả')
-        out = work / 'kenrori-ai-ket-qua.zip'
-        with zipfile.ZipFile(out, 'w') as z: [z.write(work / f'{g}-nho.pt', f'{g}.pt') for g in got]
-        [(work / f'{g}-nho.pt').unlink() for g in got]; print(f'\nHỌC XONG. Gửi lại tệp này: {out} ({out.stat().st_size / 1e6:.0f} MB)')
+        pack(py, work, got)
     finally: awake(False)
 
 if __name__ == '__main__': main()

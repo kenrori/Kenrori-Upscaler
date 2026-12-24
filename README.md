@@ -54,7 +54,7 @@ python train/export.py work/dots.pt app/dots.onnx
 `train/merge.py` là bản thử nghiệm, chưa có trong web: một AI vừa xóa chấm vừa phóng 4 lần, khởi đầu từ Real-ESRGAN anime (BSD-3-Clause). Nên học bằng card đồ họa:
 
 - **Windows có card NVIDIA từ 4 GB:** cài Python 3.12 bản 64-bit, tải mã về, giải nén rồi bấm đúp `train/HOC-AI.bat`. Bộ cài để mọi thứ trong thư mục `kenrori-ai` (ở thư mục người dùng, hoặc ổ khác nếu ổ đó hết chỗ), cần khoảng 15 GB trống. Mặc định học 5 giờ rồi 3 giờ cho giai đoạn hai; muốn đổi thì gọi `train\HOC-AI.bat 10 5`. Bấm Ctrl+C để dừng, chạy lại là học tiếp. Học xong lấy `kenrori-ai-ket-qua.zip`.
-- **Không có card:** mở `train/colab.ipynb` trên Google Colab.
+- **Không có card NVIDIA:** mở `train/colab.ipynb` trên Google Colab rồi bấm Runtime → Run all. Học 2,5 giờ rồi 1 giờ cho giai đoạn hai, kết quả tự tải xuống. Cho phép dùng Google Drive thì bị ngắt vẫn học tiếp được.
 
 Bộ cài tải tập 3, 6, 8, 10, 12, 14 và 18 của Pepper&Carrot làm tranh học. `train/exam.py` chấm điểm với waifu2x và Real-ESRGAN trên tranh chưa từng học.
 

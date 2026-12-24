@@ -65,7 +65,7 @@ Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh gi�
 
 Làm trên nhánh riêng, mỗi mốc có kiểm thử và ghi rõ phần chưa xác minh. Không giả lập kết quả kiểm thử phần cứng.
 
-1. Học AI gộp, không cho học tập 16 của Pepper&Carrot vì đó là đề thi. Thử bằng CPU đã thấy tiến bộ, bước này học bằng card đồ họa trên máy chủ dự án. Chỉ đưa vào web khi hơn cả hai đối thủ trên đề thi và không ngả màu.
+1. Học AI gộp, không cho học tập 16 của Pepper&Carrot vì đó là đề thi. Thử bằng CPU đã thấy tiến bộ, bước này học bằng card đồ họa trên Google Colab vì máy chủ dự án không có card NVIDIA. Chỉ đưa vào web khi hơn cả hai đối thủ trên đề thi và không ngả màu.
 2. Kho web `kenrori/Kenrori`, tệp `js/cong-cu.js`: cho mục `phong-anh` nhận nhiều tệp (`many: true`), gọi `cur.openAll(files)` nếu có, không thì `cur.open(files[0])`, và truyền `onSendAll` để chuyển cả lô sang công cụ nén ảnh. Làm bằng PR riêng ở kho đó, thêm ca kiểm thử vào `tests/tools.spec.cjs`.
 3. Đo trên máy thật: Android Chrome và Brave, iPhone Safari, PC có card đồ họa. Ghi thời gian, RAM, có chuyển sang CPU hay không.
 4. Đối chiếu mù 120 ảnh có quyền dùng: manga Việt, manga Nhật, manhwa, anime, bìa scan, game CG. Đổi vị trí A/B ngẫu nhiên, ít nhất ba người chấm. Không dùng PSNR để suy ra chất lượng đọc.
