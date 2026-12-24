@@ -88,7 +88,7 @@ def learn(cmd):
 PACK = """import sys,torch
 for a in sys.argv[2:]:
     s=torch.load(sys.argv[1]+'/'+a+'.pt',map_location='cpu',weights_only=True)
-    torch.save({'net':{k:v.half() for k,v in s['net'].items()},'step':s['step'],'giay':s.get('giay',0.)},sys.argv[1]+'/'+a+'-nho.pt'); print(a,'đã học',s['step'],'bước')"""
+    torch.save({'net':{k:v.half() for k,v in s['net'].items()},'step':s['step'],'cach':2,'giay':s.get('giay',0.)},sys.argv[1]+'/'+a+'-nho.pt'); print(a,'đã học',s['step'],'bước')"""
 
 def main():
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8')

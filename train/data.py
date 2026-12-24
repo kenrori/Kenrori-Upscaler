@@ -134,6 +134,8 @@ def rank(s):
     """Kéo giá trị về phân bố đều 0..1 để tỉ lệ chấm đúng bằng sắc độ"""
     q = torch.quantile(s.flatten()[::max(1, s.numel() // 4000)], torch.linspace(0, 1, 65)); i = torch.bucketize(s.contiguous(), q[1:-1].contiguous()); return ((i + ((s - q[i]) / (q[i + 1] - q[i] + 1e-6)).clamp(0, 1)) / 64).clamp(.004, .996)
 
+def field(h, w, n=4): return F.interpolate(torch.rand(1, 1, n, n, generator=GEN), (h, w), mode='bicubic')[0, 0].clamp(0, 1)
+
 def threshold(g, h, w, U):
     """Ma trận ngưỡng phân bố đều 0..1: chấm tròn nghiêng, kẻ sọc, Bayer hoặc chấm rải ngẫu nhiên"""
     if U() < .24:  # rải không theo lưới (khuếch tán sai số, nhiễu xanh): chấm rời, cách nhau đều đều nhưng lộn xộn
@@ -148,10 +150,20 @@ def threshold(g, h, w, U):
     y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij')
     u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p, (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p
     if k > .95: u = u * max(1, p / 3.6) # sọc in máy chỉ gặp loại dày; sọc thưa coi là nét vẽ
-    s = torch.cos(u) if k > .95 else (torch.cos(u) + torch.cos(v)) / 2
-    return rank(s)
+    if k > .95: return rank(torch.cos(u))
+    if U() < .3:   # hai lớp chấm chồng lệch pha thì triệt tiêu nhau từng chỗ, có chỗ chỉ còn sọc chéo mảnh; lưới thưa thì đừng để thành sọc hẳn, kẻo lẫn với gạch vẽ tay
+        a, b = (q + (1 - q) * field(h, w) for q in [0 if p < 3.6 else .5] * 2); return rank((a * torch.cos(u) + b * torch.cos(v)) / (a * a + b * b + 1e-4).sqrt())
+    return rank((torch.cos(u) + torch.cos(v)) / 2)
 
-def screen(I, L, U):
+def smoke(I, L, n, s, U):
+    """Đổi nền tranh thành khói, mây mềm có chỗ rất sáng chỗ rất tối, giữ nét vẽ. s: cỡ một điểm ảnh đầu vào. Chấm nhạt trên nền này dễ bị tưởng là vân khói."""
+    t, w, c = torch.zeros(n, n), 1., n; cell = s * (2.5 + 6 * U()); keep = .5 + .35 * U()
+    while c > cell: g = math.ceil(n / c) + 2; t = t + w * F.interpolate(torch.rand(1, 1, g, g, generator=GEN), (n, n), mode='bicubic')[0, 0]; w *= keep; c /= 2
+    a, b = t.min(), t.max(); t = (((t - a) / (b - a + 1e-6) - .5) * (.9 + 1.9 * U()) + .3 + .4 * U()).clamp(0, 1); t = t * t * (3 - 2 * t) if U() < .4 else t
+    p = torch.rand(3, 3, generator=GEN); lo, hi = p[0] * .45, 1 - p[1] * .5; mid = lo + (hi - lo) * (.2 + .6 * p[2]); lo, mid, hi = (v[:, None, None] for v in (lo, mid, hi))
+    return (lo + (mid - lo) * (2 * t).clamp(max=1) + (hi - mid) * (2 * t - 1).clamp(min=0)) * (1 - L) + I * L
+
+def screen(I, L, U, faint=False):
     """I: 3xHxW sạch, L: mặt nạ nét. Trả (ảnh đã phủ chấm, có phải đen trắng không); trung bình vùng vẫn bằng I."""
     _, h, w = I.shape; soft = 60 if U() < (.7 if FINE else .5) else 3 + 9 * U()
     dot = lambda t: ((t - threshold(None, h, w, U)) * soft + .5).clamp(0, 1) * (t > .02) + 0
@@ -168,7 +180,9 @@ def screen(I, L, U):
         O = torch.stack([1 - dot(1 - c) for c in I])
     else:           # đen trắng
         g = I.mean(0); return (1 - dot(1 - g)).expand(3, h, w), True
-    if U() < .2: O = I + (O - I) * (.2 + .6 * U())   # chấm nhạt, gần tiệp màu nền
+    if faint: O = I + (O - I) * (.06 + .5 * U() ** 1.5)
+    elif U() < .2: O = I + (O - I) * (.2 + .6 * U())   # chấm nhạt, gần tiệp màu nền
+    elif U() < .25: O = I + (O - I) * (.1 + .9 * field(h, w))   # chỗ đậm chỗ nhạt, như khói, mây in chồng nhiều lớp
     if U() < .6: M = (L * 1.5).clamp(0, 1); O = O * (1 - M) + I * M     # nét vẽ đè lên trên chấm
     if U() < .45:   # chỉ một phần tranh có chấm
         z = F.interpolate(torch.rand(1, 1, 4, 4, generator=GEN), (h, w), mode='bicubic')[0, 0]; M = (z > .35 + .3 * U()).float(); O = O * M + I * (1 - M)
@@ -182,13 +196,13 @@ def jpeg(x, q): return decode_jpeg(encode_jpeg((x.clamp(0, 1) * 255 + .5).byte()
 
 def spoil(hi, line, s, U):
     """Làm hỏng ảnh to như ngoài đời để tạo đầu vào nhỏ hơn s lần. Trả (đầu vào, ảnh nhỏ sạch, ảnh to đích)."""
-    h = hi.shape[-1] // s; lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
+    h = hi.shape[-1] // s; fog = U() < .15; hi = smoke(hi, line, hi.shape[-1], s, U) if fog else hi; lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
     if k < .3: y, x = int(U() * s), int(U() * s); O = src[:, y::s, x::s]                                    # răng cưa
     elif k < .55: O = F.avg_pool2d(src, s)
     else: O = F.interpolate(src[None], (h, h), mode='bicubic' if k < .85 else 'bilinear', antialias=True)[0].clamp(0, 1)
-    if U() < .25: return (O * 255).round() / 255, lo, hi                                                     # ảnh vốn sạch thì đừng phá
-    if U() < .5:
-        O, gray = screen(O, L[0], U)
+    if not fog and U() < .25: return (O * 255).round() / 255, lo, hi                                                     # ảnh vốn sạch thì đừng phá
+    if U() < (.85 if fog else .5):
+        O, gray = screen(O, L[0], U, fog and U() < .75)
         if gray: hi, lo = hi.mean(0).expand_as(hi), lo.mean(0).expand_as(lo)
     if U() < .2: O = blur(O, .3 + .7 * U())
     if U() < .15: O = (O + (.4 + 1.2 * U()) * (O - blur(O, .8 + U()))).clamp(0, 1)                           # làm nét quá tay, sinh viền trắng
