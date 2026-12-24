@@ -33,17 +33,22 @@ class RRDB(nn.Module):
     def forward(s, x): return x + .2 * s.rdb3(s.rdb2(s.rdb1(x)))
 class Up(nn.Module):
     """RRDBNet 6 khối, đúng tên tầng của Real-ESRGAN để nạp được trọng số"""
-    def __init__(s):
-        super().__init__(); c = lambda a, b: nn.Conv2d(a, b, 3, 1, 1); s.conv_first = c(3, 64); s.body = nn.Sequential(*[RRDB() for _ in range(6)])
+    def __init__(s, ch=3):
+        super().__init__(); s.ch = ch; c = lambda a, b: nn.Conv2d(a, b, 3, 1, 1); s.conv_first = c(ch, 64); s.body = nn.Sequential(*[RRDB() for _ in range(6)])
         s.conv_body, s.conv_up1, s.conv_up2, s.conv_hr, s.conv_last = c(64, 64), c(64, 64), c(64, 64), c(64, 64), c(64, 3)
+    def _load_from_state_dict(s, d, at, *a):  # trọng số chỉ có 3 kênh vào thì thêm kênh trống, kết quả lúc đầu không đổi
+        k = at + 'conv_first.weight'; w = d.get(k)
+        if w is not None and w.shape[1] < s.ch: d[k] = F.pad(w, (0, 0, 0, 0, 0, s.ch - w.shape[1]))
+        super()._load_from_state_dict(d, at, *a)
     def forward(s, x):
         a = s.conv_first(x); a = a + s.conv_body(s.body(a)); f = lambda v: F.leaky_relu(v, .2)
         a = f(s.conv_up1(F.interpolate(a, scale_factor=2))); a = f(s.conv_up2(F.interpolate(a, scale_factor=2))); return s.conv_last(f(s.conv_hr(a)))
 class Merge(nn.Module):
-    def __init__(s): super().__init__(); s.dots, s.up = Dots(), Up()
+    """Phần phóng nhìn cả ảnh đã xóa chấm lẫn ảnh gốc, để lấy lại chi tiết thật mà bước xóa chấm lỡ vuốt mất"""
+    def __init__(s): super().__init__(); s.dots, s.up = Dots(), Up(6)
     def forward(s, x):
         with torch.set_grad_enabled(torch.is_grad_enabled() and not s.training): y = s.dots(x)  # lúc học, phần phóng không được sửa phần xóa chấm (xem step)
-        return s.up(y), y
+        return s.up(torch.cat([y, x], 1)), y
 
 class Judge(nn.Module):
     """Giám khảo dạng U-Net chấm từng điểm ảnh: thật hay do AI phóng ra"""
