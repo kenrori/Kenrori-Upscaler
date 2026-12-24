@@ -151,8 +151,8 @@ def threshold(g, h, w, U):
     u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p, (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p
     if k > .95: u = u * max(1, p / 3.6) # sọc in máy chỉ gặp loại dày; sọc thưa coi là nét vẽ
     if k > .95: return rank(torch.cos(u))
-    if U() < .3:   # hai lớp chấm chồng lệch pha thì triệt tiêu nhau từng chỗ, có chỗ chỉ còn sọc chéo mảnh; lưới thưa thì đừng để thành sọc hẳn, kẻo lẫn với gạch vẽ tay
-        a, b = (q + (1 - q) * field(h, w) for q in [0 if p < 3.6 else .5] * 2); return rank((a * torch.cos(u) + b * torch.cos(v)) / (a * a + b * b + 1e-4).sqrt())
+    if p < 3.4 and U() < .4:   # hai lớp chấm chồng lệch pha thì triệt tiêu nhau từng chỗ, có chỗ chỉ còn sọc chéo mảnh. Lưới thưa hơn thì không: gạch vẽ tay cách nhau từ khoảng 4 điểm ảnh
+        a, b = field(h, w), field(h, w); return rank((a * torch.cos(u) + b * torch.cos(v)) / (a * a + b * b + 1e-4).sqrt())
     return rank((torch.cos(u) + torch.cos(v)) / 2)
 
 def smoke(I, L, n, s, U):
@@ -162,6 +162,16 @@ def smoke(I, L, n, s, U):
     a, b = t.min(), t.max(); t = (((t - a) / (b - a + 1e-6) - .5) * (.9 + 1.9 * U()) + .3 + .4 * U()).clamp(0, 1); t = t * t * (3 - 2 * t) if U() < .4 else t
     p = torch.rand(3, 3, generator=GEN); lo, hi = p[0] * .45, 1 - p[1] * .5; mid = lo + (hi - lo) * (.2 + .6 * p[2]); lo, mid, hi = (v[:, None, None] for v in (lo, mid, hi))
     return (lo + (mid - lo) * (2 * t).clamp(max=1) + (hi - mid) * (2 * t - 1).clamp(min=0)) * (1 - L) + I * L
+
+def hatch(I, L, n, s, U):
+    """Gạch bóng vẽ tay một hoặc hai chiều, cách nhau 4,2 đến 9 điểm ảnh, thưa dày thất thường. Là nét của tác giả nên nằm trong cả đề lẫn đáp án."""
+    y, x = torch.meshgrid(torch.arange(n) / s, torch.arange(n) / s, indexing='ij'); a = U() * math.pi; H = torch.zeros(n, n); g = 4.2 + 4.8 * U() ** 1.5
+    for t in (a, a + math.pi / 2 + .5 * (U() - .5))[:1 + (U() < .75)]:
+        u = x * math.cos(t) + y * math.sin(t); v = -x * math.sin(t) + y * math.cos(t); u = u + 1.6 * (field(n, n, 3) - .5) * g * .5 + 500 * g; k = (u / g).long() % 997
+        r = torch.rand(3, 997, generator=GEN); w = g * (.12 + .22 * U()) * (.6 + .8 * r[1][k]); d = (u % g - g * (.5 + .3 * (r[0][k] - .5))).abs(); on = torch.sin(v / (g * (3 + 9 * U())) + 6.283 * r[2][k]) > -1.2 + .9 * U()
+        H = torch.maximum(H, ((w / 2 - d) * 2.5 + .5).clamp(0, 1) * on)
+    if U() < .6: H = H * ((field(n, n) - .25 - .3 * U()) * 8).clamp(0, 1)
+    H = H * (.55 + .45 * U()); ink = I.mean((1, 2), keepdim=True) * .25 * U(); return I * (1 - H) + ink * H, torch.maximum(L, H[None])
 
 def screen(I, L, U, faint=False):
     """I: 3xHxW sạch, L: mặt nạ nét. Trả (ảnh đã phủ chấm, có phải đen trắng không); trung bình vùng vẫn bằng I."""
@@ -196,7 +206,9 @@ def jpeg(x, q): return decode_jpeg(encode_jpeg((x.clamp(0, 1) * 255 + .5).byte()
 
 def spoil(hi, line, s, U):
     """Làm hỏng ảnh to như ngoài đời để tạo đầu vào nhỏ hơn s lần. Trả (đầu vào, ảnh nhỏ sạch, ảnh to đích)."""
-    h = hi.shape[-1] // s; fog = U() < .15; hi = smoke(hi, line, hi.shape[-1], s, U) if fog else hi; lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
+    h = hi.shape[-1] // s; fog = U() < .15; hi = smoke(hi, line, hi.shape[-1], s, U) if fog else hi
+    if U() < .15: hi, line = hatch(hi, line, hi.shape[-1], s, U)
+    lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
     if k < .3: y, x = int(U() * s), int(U() * s); O = src[:, y::s, x::s]                                    # răng cưa
     elif k < .55: O = F.avg_pool2d(src, s)
     else: O = F.interpolate(src[None], (h, h), mode='bicubic' if k < .85 else 'bilinear', antialias=True)[0].clamp(0, 1)
