@@ -3,7 +3,7 @@
 clean() vẽ một tranh sạch kèm mặt nạ nét; screen() phủ lưới chấm lên, giữ nguyên màu trung bình của từng vùng.
 Mọi số ngẫu nhiên đi từ hạt giống nên chạy lại ra đúng dữ liệu cũ.
 """
-import glob, math
+import glob, math, os
 from pathlib import Path
 import numpy as np, torch
 import torch.nn.functional as F
@@ -11,6 +11,7 @@ from torchvision.io import decode_jpeg, encode_jpeg
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONTS = [f for f in sorted(glob.glob('/usr/share/fonts/**/*.[to]tf', recursive=True)) if any(k in f for k in ('DejaVu', 'Liberation', 'Inter-', 'FreeS'))]
+FONTS += [str(p) for n in 'arial arialbd segoeui segoeuib tahoma tahomabd verdana verdanab times timesbd cour courbd calibri'.split() if (p := Path(os.getenv('WINDIR') or 'C:/Windows') / 'Fonts' / f'{n}.ttf').exists()]
 WORDS = 'Đừng ngoảnh lại! Cậu vẫn ổn chứ? Ừ, mình ổn mà. Chạy đi! Không thể nào… HẢ?! RẦM Đợi đã Sư phụ, con về rồi! BOOM What? 123 Ầm ầm'.split()
 
 def cloud(r, n, lo, hi, keep=.55):
@@ -93,7 +94,7 @@ def clean(seed, n=384, raw=False, S=2):
     top = Image.new('L', (N, N), 0); d = ImageDraw.Draw(top)
     if r.random() < .45:
         for _ in range(int(r.integers(1, 5))):
-            s = ' '.join(r.choice(WORDS, int(r.integers(1, 4)))); f = ImageFont.truetype(FONTS[int(r.integers(len(FONTS)))], int(S * (9 + 30 * r.random() ** 2))); p = tuple(r.random(2) * N * .8); b = d.textbbox(p, s, font=f)
+            s = ' '.join(r.choice(WORDS, int(r.integers(1, 4)))); n_ = int(r.integers(max(1, len(FONTS)))); z = int(S * (9 + 30 * r.random() ** 2)); f = ImageFont.truetype(FONTS[n_], z) if FONTS else ImageFont.load_default(z); p = tuple(r.random(2) * N * .8); b = d.textbbox(p, s, font=f)
             if r.random() < .6: q = S * 8; ov = Image.new('L', (N, N), 0); ImageDraw.Draw(ov).ellipse((b[0] - q * 2, b[1] - q, b[2] + q * 2, b[3] + q), fill=255); O = np.asarray(ov, np.float32)[..., None] / 255; img = img * (1 - O) + O; lines = Image.fromarray(np.maximum(np.asarray(lines), np.asarray(ov))); inv = 0
             else: inv = int(r.random() < .4)
             t = Image.new('L', (N, N), 0); ImageDraw.Draw(t).text(p, s, font=f, fill=255); T = np.asarray(t, np.float32)[..., None] / 255; img = img * (1 - T) + inv * T; lines = Image.fromarray(np.maximum(np.asarray(lines), np.asarray(t)))

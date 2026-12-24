@@ -1,9 +1,10 @@
 """AI gộp: xóa chấm và phóng 4 lần trong một lượt. Khởi đầu từ dots.pt và Real-ESRGAN anime_6B (BSD-3-Clause, xinntao).
 
-    python train/merge.py <thư mục làm việc> [giây] [số tranh] [--anh <thư mục ảnh bạn có quyền dùng>] [--kho <nơi để tranh tự vẽ>]
+    python train/merge.py <thư mục làm việc> [giây] [số tranh] [--anh <thư mục ảnh bạn có quyền dùng>] [--kho <nơi để tranh tự vẽ>] [--nhan <số tiến trình tạo bài>]
 
 Thư mục làm việc cần có dots.pt và RealESRGAN_x4plus_anime_6B.pth (bản phát hành v0.2.2.4 của xinntao/Real-ESRGAN).
-Có card đồ họa NVIDIA thì tự dùng. merge.pt được ghi đều đặn, chạy lại lệnh là học tiếp.
+Có card đồ họa NVIDIA thì tự dùng. merge.pt được ghi đều đặn, chạy lại lệnh là học tiếp. Thêm --tong thì số giây là
+tổng cho cả giai đoạn, tính cả những lần học trước.
 
 Cả hai giai đoạn so thêm đặc trưng VGG19 của torchvision; máy không tải được thì đặt sẵn vgg19.pth vào thư mục làm việc.
 Thêm --sac để vào giai đoạn hai: học tiếp từ merge.pt với một AI giám khảo chê ảnh mềm, giả, ghi ra sac.pt,
@@ -11,7 +12,7 @@ không đụng merge.pt. Nặng, chỉ nên chạy bằng card đồ họa.
 
 Đích học luôn là bản gốc to và sắc nét. Real-ESRGAN chỉ là điểm bắt đầu: chép theo ảnh nó phóng ra thì học luôn cả nét bịa và màu lệch.
 """
-import math, os, sys, time
+import hashlib, math, os, signal, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
@@ -78,43 +79,67 @@ def batch(pool, r, n, size):
     return tuple(torch.stack(v) for v in zip(*out))
 
 class Stream(torch.utils.data.IterableDataset):
-    """Tạo bài học song song trên nhiều nhân CPU để card đồ họa khỏi chờ"""
-    def __init__(s, pool, at, n, size): s.v = pool, at, n, size
+    """Tạo bài học song song trên nhiều nhân CPU để card đồ họa khỏi chờ. Chỉ giữ đường dẫn kho tranh: Windows chép cả đối tượng này sang từng tiến trình con."""
+    def __init__(s, files, at, n, size): s.v = files, at, n, size
     def __iter__(s):
-        pool, at, n, size = s.v; w = torch.utils.data.get_worker_info(); k, m = (w.id, w.num_workers) if w else (0, 1); torch.set_num_threads(1) if w else None; i = at + k
+        files, at, n, size = s.v; pool = [a for f, times in files for _ in range(times) for a in np.load(f, mmap_mode='r')]
+        w = torch.utils.data.get_worker_info(); k, m = (w.id, w.num_workers) if w else (0, 1); torch.set_num_threads(1) if w else None; i = at + k
         while True: yield batch(pool, np.random.default_rng(7 * 10 ** 6 + i), n, size); i += m
+def quiet(_): signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C chỉ để tiến trình chính xử lý, kịp lưu bài học
+
+def drawings(f, count):
+    """Vẽ kho tranh, ghi thẳng ra đĩa cho đỡ tốn RAM"""
+    tmp = f.with_suffix('.tmp'); a = np.lib.format.open_memmap(tmp, 'w+', np.uint8, (count, 640, 640, 4))
+    with ProcessPoolExecutor(min(8, os.cpu_count() or 2)) as ex:
+        for i, t in enumerate(ex.map(make, range(5 * 10 ** 6, 5 * 10 ** 6 + count), chunksize=4), 1):
+            a[i - 1] = t
+            if i % 100 == 0: print('đã vẽ', i, '/', count, 'tranh để học', flush=True)
+    a.flush(); del a; tmp.replace(f)
+def pages(folder, store, count):
+    """Cắt tranh thật thành mảng rồi cất vào kho; đổi tranh trong thư mục thì cắt lại"""
+    key = hashlib.sha1('|'.join(f'{p.name} {p.stat().st_size}' for p in sorted(Path(folder).rglob('*')) if p.is_file()).encode()).hexdigest()[:8]; f = store / f'that{count}-{key}.npy'
+    if not f.exists(): print('đang cắt tranh thật', flush=True); tmp = store / 'that.tmp.npy'; np.save(tmp, np.stack(data.real(folder, 640, count))); tmp.replace(f)
+    return f
 
 edge = lambda d: (d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean()
 def loss_fn(p, mid, lo, hi):
     d = p - hi; return d.abs().mean() + edge(d) + (F.avg_pool2d(p, 4) - lo).abs().mean() + .5 * F.avg_pool2d(mid - lo, 12).abs().mean() + .25 * (mid - lo).abs().mean()
 
 def main():
-    args = sys.argv[1:]; sac = '--sac' in args and not args.remove('--sac'); extra = args[args.index('--anh') + 1] if '--anh' in args else None
-    store = args[args.index('--kho') + 1] if '--kho' in args else None  # tranh tự vẽ nặng vài GB, để ở ổ nhanh trên máy, đừng để trên Drive
-    for k in ('--anh', '--kho'):
-        if k in args: i = args.index(k); del args[i:i + 2]
-    work, secs, count = Path(args[0]), float(args[1]) if len(args) > 1 else 3600, int(args[2]) if len(args) > 2 else 600
-    dev = 'cuda' if torch.cuda.is_available() else 'cpu'; n, size, lr = (16, 64, 2e-4) if dev == 'cuda' else (3, 48, 1e-4); f = Path(store or work) / f'gop{count}.npy'
-    if not f.exists():
-        with ProcessPoolExecutor() as ex: np.save(f, np.stack(list(ex.map(make, range(5 * 10 ** 6, 5 * 10 ** 6 + count), chunksize=4))))
-    pool = np.load(f, mmap_mode='r')
-    if extra: R = data.real(extra, 640, 240); pool = [*pool, *(R * math.ceil(len(pool) / len(R)))]  # nửa tranh vẽ, nửa tranh thật
-    get = lambda p: torch.load(work / p, map_location='cpu', weights_only=True); esr = get('RealESRGAN_x4plus_anime_6B.pth')['params_ema']; net = Merge(); at = 0
+    if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8')
+    args = sys.argv[1:]; flag = lambda k: k in args and not args.remove(k)
+    def value(k):
+        if k in args: i = args.index(k); v = args[i + 1]; del args[i:i + 2]; return v
+    sac, whole, extra, store, hands = flag('--sac'), flag('--tong'), value('--anh'), value('--kho'), value('--nhan'); work, secs, count = Path(args[0]), float(args[1]) if len(args) > 1 else 3600, int(args[2]) if len(args) > 2 else 600
+    cuda = torch.cuda.is_available(); dev = 'cuda' if cuda else 'cpu'; n, size, lr = (16, 64, 2e-4) if cuda else (3, 48, 1e-4); store = Path(store or work); half = plain = False
+    if cuda:
+        card = torch.cuda.get_device_properties(0); gb = card.total_memory / 2 ** 30; n = 16 if gb > 11 else 12 if gb > 9 else 8 if gb > 7 else 4 if gb > 5 else 2; torch.backends.cudnn.benchmark = True
+        plain = 'GTX 16' in card.name; half = not plain and torch.cuda.get_device_capability()[0] < 8  # đời cũ không có bf16 thì dùng fp16 kèm nhân tỉ lệ; GTX 16xx tính fp16 hay ra số hỏng nên để nguyên
+        print(card.name, f'{gb:.0f} GB,', n, 'mảng mỗi bước', flush=True)
+    get = lambda p: torch.load(work / p, map_location='cpu', weights_only=True); net = Merge(); at = 0; past = 0.
     out = 'sac.pt' if sac else 'merge.pt'; first = 'sac.pt' if sac and (work / 'sac.pt').exists() else 'merge.pt'
     if sac and not (work / first).exists(): raise SystemExit('Cần học xong giai đoạn một (merge.pt) trước')
-    if (work / first).exists(): st = get(first); net.load_state_dict(st['net']); at = st['step']; print('học tiếp từ bước', at)
-    else: net.dots.load_state_dict(get('dots.pt')); net.up.load_state_dict(esr)
-    net = net.to(dev, memory_format=torch.channels_last)
-    opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}; half = dev == 'cuda' and torch.cuda.get_device_capability()[0] < 8  # card đời cũ như T4 không có bf16, phải dùng fp16 kèm nhân tỉ lệ
-    amp = lambda: torch.autocast(dev, torch.float16 if half else torch.bfloat16, enabled=dev == 'cuda'); scale = torch.amp.GradScaler(dev, enabled=half)
+    if (work / first).exists():
+        st = get(first); net.load_state_dict(st['net']); at = st['step']; print('học tiếp từ bước', at)
+        if whole and first == out: past = st.get('giay', 0.)
+        if past >= secs: return print('Giai đoạn này đã học đủ giờ')
+    else: net.dots.load_state_dict(get('dots.pt')); net.up.load_state_dict(get('RealESRGAN_x4plus_anime_6B.pth')['params_ema'])
+    f = store / f'gop{count}.npy'; drawings(f, count) if not f.exists() else None; files = [(str(f), 1)]
+    if extra: g = pages(extra, store, 480 if cuda else 240); files.append((str(g), math.ceil(count / len(np.load(g, mmap_mode='r')))))  # nửa tranh vẽ, nửa tranh thật
+    net = net.to(dev, memory_format=torch.channels_last); opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}
+    amp = lambda: torch.autocast(dev, torch.float16 if half else torch.bfloat16, enabled=cuda and not plain); scaler = lambda: torch.amp.GradScaler(dev, enabled=half); scale = scaler()
     look = Look(work / 'vgg19.pth' if (work / 'vgg19.pth').exists() else None).to(dev)
     if sac:
         lr /= 2; judge = Judge(); judge.load_state_dict(st['judge']) if 'judge' in st else None; judge = judge.to(dev); od = torch.optim.AdamW(judge.parameters(), lr, betas=(.9, .99), weight_decay=0); bce = F.binary_cross_entropy_with_logits
-    print(dev, 'tham số', sum(p.numel() for p in net.parameters()), flush=True); t0 = time.time(); i = 0; avg = 0.
-    feed = iter(torch.utils.data.DataLoader(Stream(pool, at, n, size), None, num_workers=(os.cpu_count() or 2) if dev == 'cuda' else 0, pin_memory=dev == 'cuda'))
-    def save(): torch.save({'net': ema, 'step': at + i, **({'judge': judge.state_dict()} if sac else {})}, work / 'luu.tmp'); (work / 'luu.tmp').replace(work / out)
-    while (u := (time.time() - t0) / secs) < 1:
-        for g in opt.param_groups: g['lr'] = lr * min(1, (i + 1) / 100) * (.05 + .95 * (.5 + .5 * math.cos(math.pi * u)))
+    print(dev, 'tham số', sum(p.numel() for p in net.parameters()), flush=True); t0 = time.time(); i = 0; avg = 0.; hands = int(hands) if hands else min(4 if os.name == 'nt' else 8, max(2, (os.cpu_count() or 2) - 1)) if cuda else 0
+    lessons = lambda: iter(torch.utils.data.DataLoader(Stream(files, at + i, n, size), None, num_workers=hands, pin_memory=cuda, worker_init_fn=quiet)); feed = lessons()
+    def save():
+        torch.save({'net': ema, 'step': at + i, 'giay': past + time.time() - t0, **({'judge': judge.state_dict()} if sac else {})}, work / 'luu.tmp')
+        for t in range(9):  # phần mềm diệt virus có thể giữ tệp trong chốc lát
+            try: return (work / 'luu.tmp').replace(work / out)
+            except PermissionError: time.sleep(1)
+        print('Chưa ghi được', out, 'sẽ thử lại sau', flush=True)
+    def step():
         x, lo, hi = (v.to(dev, memory_format=torch.channels_last, non_blocking=True) for v in next(feed))
         with amp(): p, mid = net(x); v = look(p, hi)
         l = loss_fn(p.float(), mid.float(), lo, hi) + (.1 if sac else .04) * v.float()
@@ -122,15 +147,28 @@ def main():
             judge.requires_grad_(False)
             with amp(): j = judge(p)
             l = l + .04 * bce(j.float(), torch.ones_like(j).float())  # trọng số giám khảo thấp để khỏi bịa nét
-        opt.zero_grad(); scale.scale(l).backward(); scale.unscale_(opt); nn.utils.clip_grad_norm_(net.parameters(), .5); scale.step(opt)
+        got = l.item(); opt.zero_grad()
+        if not math.isfinite(got) and not half: return 0.  # bỏ bước hỏng; với fp16 thì bộ nhân tỉ lệ tự bỏ
+        scale.scale(l).backward(); scale.unscale_(opt); nn.utils.clip_grad_norm_(net.parameters(), .5); scale.step(opt)
         if sac:
             judge.requires_grad_(True); od.zero_grad()
             with amp(): a, z = judge(hi), judge(p.detach())
             scale.scale(bce(a.float(), torch.ones_like(a).float()) + bce(z.float(), torch.zeros_like(z).float())).backward(); scale.step(od)
-        scale.update(); i += 1; avg += l.item(); b = min(.998, i / (i + 20))
-        for k, v in net.state_dict().items(): ema[k].lerp_(v, 1 - b)
-        if i % 50 == 0: print(at + i, round(avg / 50, 5), int(time.time() - t0), 's', flush=True); avg = 0.
-        if i % 200 == 0: save()
+        scale.update(); return got if math.isfinite(got) else 0.
+    try:
+        while (u := (past + time.time() - t0) / secs) < 1:
+            for g in opt.param_groups: g['lr'] = lr * min(1, (i + 1) / 100) * (.05 + .95 * (.5 + .5 * math.cos(math.pi * u)))
+            try: got = step()
+            except torch.cuda.OutOfMemoryError:
+                if n <= 1: raise SystemExit('Card đồ họa không đủ bộ nhớ. Hãy đóng game, trình duyệt rồi chạy lại.')
+                full = True
+            else: full = False
+            if full: n //= 2; opt.zero_grad(); torch.cuda.empty_cache(); scale = scaler(); feed = lessons(); print('Thiếu bộ nhớ card, giảm còn', n, 'mảng mỗi bước', flush=True); continue
+            i += 1; avg += got; b = min(.998, i / (i + 20))
+            for k, v in net.state_dict().items(): ema[k].lerp_(v, 1 - b)
+            if i % 50 == 0: t = time.time() - t0; print(at + i, round(avg / 50, 5), int(t), 's, còn', round((secs - past - t) / 60), 'phút', flush=True); avg = 0.
+            if i % 200 == 0: save()
+    except KeyboardInterrupt: save(); print('Đã dừng và lưu ở bước', at + i, flush=True); sys.exit(3)
     save(); print('xong', at + i, 'bước')
 
 if __name__ == '__main__': main()
