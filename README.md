@@ -9,6 +9,7 @@ Phóng to tranh, anime, manga, ảnh scan và ảnh chụp bằng AI ngay trong 
 - Thử một vùng trước khi chạy cả ảnh, so được hai lần thử với nhau.
 - Bốn loại: tranh và anime, manga và chữ, ảnh scan, ảnh chụp. Bốn mức khử nhiễu. Chế độ Tự chọn đọc chất lượng JPG để đặt mức khử nhiễu và nhận ra trang manga đen trắng. Ảnh scan và ảnh chụp phải chọn tay.
 - Xóa lưới chấm (halftone, dither) trước khi phóng, bằng AI tự huấn luyện. Tự chọn chỉ bật khi ảnh màu có lưới chấm đều; manga đen trắng giữ nguyên chấm trừ khi bạn chọn Xóa chấm.
+- Xem toàn màn hình để so sánh trước và sau. Bấm vào số phần trăm để đưa ảnh về vừa khung.
 - Lưu thành PNG, WebP hoặc JPG.
 - Chạy nhiều luồng CPU cùng lúc (máy tính tối đa 4, điện thoại tối đa 2). Có WebGPU thì thử trước, lỗi thì tự chuyển sang CPU.
 - Giữ nền trong suốt, không kéo viền đen vào mép.

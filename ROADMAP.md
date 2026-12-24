@@ -2,20 +2,35 @@
 
 ## Trạng thái hiện tại: P5, nhánh `claude/gracious-carson-yb45w6`
 
-Đọc phần này trước khi làm tiếp. P4 đã gộp vào `main` ngày 23/12/2026 ([PR số 4](https://github.com/kenrori/Kenrori-Upscaler/pull/4)). P5 đang làm, chưa gộp.
+Đọc phần này trước khi làm tiếp. P4 đã gộp vào `main` ngày 23/12/2026 và đang chạy trên web Kenrori. P5 đã qua `qa.py`, chờ chủ dự án duyệt gộp.
 
 Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ loại ảnh cả hai đều làm hỏng là ảnh có lưới chấm.
 
 Đã xong ở P5:
 
-- AI xóa lưới chấm chạy ở cỡ gốc trước khi phóng (`app/dots.onnx`), tự nhận ra ảnh có chấm, mục "Lưới chấm" trong giao diện.
+- AI xóa lưới chấm chạy ở cỡ gốc trước khi phóng (`app/dots.onnx`), mục "Lưới chấm" trong giao diện.
+- `KUEngine.guess()` nhận ra lưới chấm bằng phổ (`dotted` trong `app/engine.js`), kể cả chấm nhạt bị nét mực át. Ảnh đen trắng luôn giữ chấm khi để Tự chọn.
 - Mã huấn luyện trong `train/`: tranh tự vẽ, tranh thật có quyền dùng, nhiều kiểu hỏng ảnh.
 - Mã AI gộp vừa xóa chấm vừa phóng 4 lần (`train/merge.py`), đề thi với waifu2x và Real-ESRGAN (`train/exam.py`), sổ Google Colab (`train/colab.ipynb`).
 
+Điểm P5 trên `train/exam.py`, phóng 4 lần, 7 trang tập 16 của Pepper&Carrot (AI chưa học), chạy bằng CPU. waifu2x (bản 02/05/2025, chưa có V3) và Real-ESRGAN (anime_6B, x4plus) được lấy thiết lập tốt nhất trên từng ảnh và từng thước đo, kể cả làm mờ chấm trước. Kenrori chỉ dùng một thiết lập và được báo trước ảnh nào có chấm.
+
+| Kiểu ảnh | PSNR: waifu2x / Real-ESRGAN / Kenrori | LPIPS (thấp là tốt) |
+| --- | --- | --- |
+| Sạch | 25,04 / 21,93 / 25,04 | 0,200 / 0,207 / 0,212 |
+| Răng cưa | 19,02 / 19,54 / 18,69 | 0,288 / 0,270 / 0,306 |
+| JPG nát | 21,63 / 20,42 / 21,56 | 0,396 / 0,283 / 0,464 |
+| Nhòe và hạt | 20,91 / 20,54 / 20,55 | 0,484 / 0,344 / 0,605 |
+| Chấm nhỏ | 17,78 / 17,29 / **18,79** | 0,560 / 0,443 / 0,620 |
+| Chấm to và JPG | 18,24 / 17,87 / **19,20** | 0,627 / 0,516 / 0,657 |
+
+Đọc bảng: ở ảnh có chấm, Kenrori trung thành với tranh gốc nhất nhưng còn mềm. Ở ảnh không chấm, Kenrori dùng chính model waifu2x nên chưa hơn. Chưa được nói là đã vượt cả hai.
+
 Còn dở ở P5:
 
-- AI gộp mới chạy thử vài bước, chưa học thật. Sổ Colab chưa chạy trên máy có card đồ họa.
+- AI gộp mới chạy thử vài bước, chưa học thật. Đây là chỗ để hơn về độ nét. Sổ Colab chưa chạy trên máy có card đồ họa.
 - Chưa so với waifu2x V3 vì nơi chạy bị chặn `unlimited.waifu2x.net`.
+- Xóa chấm còn để lại vài sọc chéo mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
 
 Số đo máy thật đầu tiên, do chủ dự án chạy bản P4 trên máy có card đồ họa: ảnh 1.394 x 1.206 phóng 4 lần mất 58 giây.
 
@@ -25,16 +40,18 @@ Số đo máy thật đầu tiên, do chủ dự án chạy bản P4 trên máy 
 
 Chưa kiểm chứng từ P4:
 
+- Toàn màn hình trên iPhone thật, mới giả lập bằng cách tắt Fullscreen API trong Chromium.
 - Điện thoại và card đồ họa thật. Mới chạy Chromium trên Linux bằng CPU (GitHub Actions có đủ 30 model, gồm V3), màn hình điện thoại là giả lập.
 - WebGPU (`qa.py --gpu`) chưa chạy lại ở P4 và P5.
 - Chế độ ảnh scan mới so trên vài ảnh scan giả lập, chưa có ảnh scan thật.
 
-Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh giống P3 từng điểm ảnh trên bộ mẫu `results/`.
+Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh giống P3 từng điểm ảnh trên bộ mẫu `results/`. P5 giống P4 trên 7 mẫu chạy được ở đây (không có V3), khi ảnh không có lưới chấm.
 
 ## Cách P4 hoạt động
 
 - `items` trong `app/ui.js` là danh sách ảnh, `cur` là ảnh đang xem. `cfg(it)` đổi thiết lập trên màn hình (kể cả Tự chọn) thành thiết lập thật của ảnh đó, `keyOf(it)` là dấu nhận biết để biết ảnh đã làm xong với thiết lập hiện tại hay chưa.
 - Ảnh đang xem giữ kết quả ngay trên khung vẽ (`held`), rời ảnh đó thì `keep()` cất thành tệp PNG để đỡ tốn bộ nhớ.
+- Khung xem: `bw`, `bh` là cỡ ảnh ở mức 100%, `mid` là điểm của ảnh đang nằm giữa khung. Toàn màn hình (`fs`) dùng Fullscreen API, máy không có như iPhone thì phủ kín trang bằng popover.
 - `run()` gom các ảnh dùng chung một AI làm liền nhau để khỏi nạp lại model.
 - `KUEngine.guess()` đoán loại ảnh và mức khử nhiễu. Mẫu ảnh đưa vào phải cắt ở tọa độ chia hết cho 8 để thấy đúng ô nén JPG.
 - `level` trong `models.lock.json` là mức khử nhiễu 0 đến 3 trên giao diện. Tranh và ảnh chụp dùng noise0 đến noise2 của waifu2x, ảnh scan dùng noise1 đến noise3.
@@ -43,8 +60,8 @@ Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh gi�
 
 Làm trên nhánh riêng, mỗi mốc có kiểm thử và ghi rõ phần chưa xác minh. Không giả lập kết quả kiểm thử phần cứng.
 
-1. Hoàn tất P5: trọng số xóa chấm đạt `qa.py`, chấm bằng `train/exam.py` đủ 7 trang tập 16 của Pepper&Carrot (không được học tập này), rồi mở PR.
-2. Học AI gộp. Thử bằng CPU trước, thấy hơn thì học bằng card đồ họa. Chỉ đưa vào web khi hơn cả hai đối thủ trên đề thi và không ngả màu.
+1. So P5 với waifu2x V3 khi nơi chạy mở được `unlimited.waifu2x.net`.
+2. Học AI gộp, không cho học tập 16 của Pepper&Carrot vì đó là đề thi. Thử bằng CPU trước, thấy hơn thì học bằng card đồ họa. Chỉ đưa vào web khi hơn cả hai đối thủ trên đề thi và không ngả màu.
 3. Kho web `kenrori/Kenrori`, tệp `js/cong-cu.js`: cho mục `phong-anh` nhận nhiều tệp (`many: true`), gọi `cur.openAll(files)` nếu có, không thì `cur.open(files[0])`, và truyền `onSendAll` để chuyển cả lô sang công cụ nén ảnh. Làm bằng PR riêng ở kho đó, thêm ca kiểm thử vào `tests/tools.spec.cjs`.
 4. Đo trên máy thật: Android Chrome và Brave, iPhone Safari, PC có card đồ họa. Ghi thời gian, RAM, có chuyển sang CPU hay không.
 5. Đối chiếu mù 120 ảnh có quyền dùng: manga Việt, manga Nhật, manhwa, anime, bìa scan, game CG. Đổi vị trí A/B ngẫu nhiên, ít nhất ba người chấm. Không dùng PSNR để suy ra chất lượng đọc.
