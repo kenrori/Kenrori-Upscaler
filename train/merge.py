@@ -9,7 +9,7 @@ Cả hai giai đoạn so thêm đặc trưng VGG19 của torchvision; máy khôn
 Thêm --sac để vào giai đoạn hai: học tiếp từ merge.pt với một AI giám khảo chê ảnh mềm, giả, ghi ra sac.pt,
 không đụng merge.pt. Nặng, chỉ nên chạy bằng card đồ họa.
 
-Ba nguồn dạy: bản gốc sắc nét của tranh tự vẽ, màu của ảnh gốc, và Real-ESRGAN nhìn ảnh SẠCH (AI này phải nhìn ảnh có chấm).
+Đích học luôn là bản gốc to và sắc nét. Real-ESRGAN chỉ là điểm bắt đầu: chép theo ảnh nó phóng ra thì học luôn cả nét bịa và màu lệch.
 """
 import math, os, sys, time
 from concurrent.futures import ProcessPoolExecutor
@@ -85,10 +85,8 @@ class Stream(torch.utils.data.IterableDataset):
         while True: yield batch(pool, np.random.default_rng(7 * 10 ** 6 + i), n, size); i += m
 
 edge = lambda d: (d[..., 1:] - d[..., :-1]).abs().mean() + (d[..., 1:, :] - d[..., :-1, :]).abs().mean()
-def loss_fn(p, mid, lo, hi, teach):
-    d = p - hi; l = d.abs().mean() + edge(d) + (F.avg_pool2d(p, 4) - lo).abs().mean() + .5 * F.avg_pool2d(mid - lo, 12).abs().mean() + .25 * (mid - lo).abs().mean()
-    if teach is not None: h = lambda v: v - F.interpolate(F.avg_pool2d(v, 4), scale_factor=4, mode='bilinear'); l = l + .3 * (h(p) - h(teach)).abs().mean()  # chỉ học nét của thầy, không học màu
-    return l
+def loss_fn(p, mid, lo, hi):
+    d = p - hi; return d.abs().mean() + edge(d) + (F.avg_pool2d(p, 4) - lo).abs().mean() + .5 * F.avg_pool2d(mid - lo, 12).abs().mean() + .25 * (mid - lo).abs().mean()
 
 def main():
     args = sys.argv[1:]; sac = '--sac' in args and not args.remove('--sac'); extra = args[args.index('--anh') + 1] if '--anh' in args else None
@@ -99,12 +97,12 @@ def main():
         with ProcessPoolExecutor() as ex: np.save(f, np.stack(list(ex.map(make, range(5 * 10 ** 6, 5 * 10 ** 6 + count), chunksize=4))))
     pool = np.load(f, mmap_mode='r')
     if extra: R = data.real(extra, 640, 240); pool = [*pool, *(R * math.ceil(len(pool) / len(R)))]  # nửa tranh vẽ, nửa tranh thật
-    get = lambda p: torch.load(work / p, map_location='cpu', weights_only=True); esr = get('RealESRGAN_x4plus_anime_6B.pth')['params_ema']; net, teacher = Merge(), Up(); teacher.load_state_dict(esr); at = 0
+    get = lambda p: torch.load(work / p, map_location='cpu', weights_only=True); esr = get('RealESRGAN_x4plus_anime_6B.pth')['params_ema']; net = Merge(); at = 0
     out = 'sac.pt' if sac else 'merge.pt'; first = 'sac.pt' if sac and (work / 'sac.pt').exists() else 'merge.pt'
     if sac and not (work / first).exists(): raise SystemExit('Cần học xong giai đoạn một (merge.pt) trước')
     if (work / first).exists(): st = get(first); net.load_state_dict(st['net']); at = st['step']; print('học tiếp từ bước', at)
     else: net.dots.load_state_dict(get('dots.pt')); net.up.load_state_dict(esr)
-    net, teacher = net.to(dev, memory_format=torch.channels_last), teacher.to(dev, memory_format=torch.channels_last).eval().requires_grad_(False)
+    net = net.to(dev, memory_format=torch.channels_last)
     opt = torch.optim.AdamW(net.parameters(), lr, betas=(.9, .99), weight_decay=0); ema = {k: v.clone() for k, v in net.state_dict().items()}; amp = lambda: torch.autocast(dev, torch.bfloat16, enabled=dev == 'cuda')
     look = Look(work / 'vgg19.pth' if (work / 'vgg19.pth').exists() else None).to(dev)
     if sac:
@@ -115,10 +113,8 @@ def main():
     while (u := (time.time() - t0) / secs) < 1:
         for g in opt.param_groups: g['lr'] = lr * min(1, (i + 1) / 100) * (.05 + .95 * (.5 + .5 * math.cos(math.pi * u)))
         x, lo, hi = (v.to(dev, memory_format=torch.channels_last, non_blocking=True) for v in next(feed))
-        with amp():
-            with torch.no_grad(): teach = teacher(lo)
-            p, mid = net(x)
-        l = loss_fn(p.float(), mid.float(), lo, hi, teach.float()) + (.4 if sac else .15) * look(p.float(), hi)
+        with amp(): p, mid = net(x)
+        l = loss_fn(p.float(), mid.float(), lo, hi) + (.1 if sac else .04) * look(p.float(), hi)
         if sac:
             judge.requires_grad_(False)
             with amp(): j = judge(p)
