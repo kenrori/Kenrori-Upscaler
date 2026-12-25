@@ -1,8 +1,38 @@
 # Lộ trình
 
-## Trạng thái hiện tại: P5, nhánh `claude/gracious-carson-yb45w6`
+## Trạng thái hiện tại: P6
 
-Đọc phần này trước khi làm tiếp. P4 đã gộp vào `main` ngày 23/12/2026 và đang chạy trên web Kenrori. P5 đã qua `qa.py`, chờ chủ dự án duyệt gộp.
+Đọc phần này trước khi làm tiếp. P5 (xóa lưới chấm, vẽ lại nét) đã gộp vào `main` ngày 24/12/2026 qua PR số 6. P6 thêm kiểu "Nét gọn", nằm trên nhánh, chờ chủ dự án duyệt.
+
+Đã xong ở P6:
+
+- AI gộp (`app/gop.onnx`, 17,1 MiB) làm lựa chọn "Nét gọn" ở mục Ưu tiên, chỉ khi phóng 4 lần. `run()` luôn cho ảnh qua `dots.onnx` trước, rồi đưa cả ảnh đã xóa chấm lẫn ảnh gốc (6 kênh) cho AI này. Người gọi cũ không bị ảnh hưởng: phải truyền `quality: 'gop'` mới dùng.
+- Không dùng cho manga, ảnh chụp, trang đen trắng còn chấm hay khi chọn Giữ lại chấm: các ca đó tự về AI cũ.
+- Bản này là trộn trọng số ba lần học bằng CPU: 30% giai đoạn một ở bước 2.770, 35% giai đoạn hai ở bước 5.685 và 35% ở bước 7.104.
+
+Điểm P6, phóng 4 lần, cùng luật với bảng P5 bên dưới. Đề tập 16 đã được dùng để chọn bản trộn nên điểm có thể hơi ưu ái. Đề tập 20 (7 trang, 42 ảnh) là đề mới, bản dự thi được chốt trước khi có điểm:
+
+| Trung bình 42 ảnh | waifu2x | Real-ESRGAN | Web P5 | Nét gọn |
+| --- | --- | --- | --- | --- |
+| Tập 20, PSNR (cao là tốt) | 22,11 | 20,77 | 22,24 | 21,96 |
+| Tập 20, LPIPS (thấp là tốt) | 0,428 | 0,353 | 0,468 | **0,326** |
+| Tập 16, PSNR | 20,50 | 19,60 | 20,64 | 20,54 |
+| Tập 16, LPIPS | 0,426 | 0,344 | 0,479 | 0,340 |
+
+| Tập 20 theo kiểu ảnh | PSNR: waifu2x / Real-ESRGAN / Nét gọn | LPIPS |
+| --- | --- | --- |
+| Sạch | 26,94 / 23,21 / 24,95 | 0,225 / 0,211 / 0,175 |
+| Răng cưa | 21,21 / 21,20 / 22,53 | 0,270 / 0,280 / 0,231 |
+| JPG nát | 23,10 / 21,39 / 22,06 | 0,420 / 0,301 / 0,319 |
+| Nhòe và hạt | 22,34 / 21,66 / 21,85 | 0,507 / 0,347 / 0,314 |
+| Chấm nhỏ | 19,32 / 18,36 / 20,02 | 0,550 / 0,462 / 0,406 |
+| Chấm to và JPG | 19,76 / 18,79 / 20,36 | 0,594 / 0,516 / 0,514 |
+
+Đọc bảng: trên đề mới, Nét gọn hơn Real-ESRGAN ở cả hai thước đo (khoảng 95% theo trang: PSNR hơn 0,88 đến 1,44, LPIPS hơn 0,009 đến 0,044). So với waifu2x thì gần mắt người hơn rõ nhưng PSNR kém 0,02 đến 0,26. Ảnh sạch và JPG nát waifu2x vẫn trung thực hơn, vì Nét gọn vẽ nét đậm và gọn hơn bản gốc. Cả hai đề đều là tranh của một họa sĩ, và chưa có người chấm mù, nên chưa được nói là vượt hẳn.
+
+Nếu chọn AI theo ảnh (ảnh sạch dùng model cũ, còn lại dùng Nét gọn) thì tập 20 được 22,30 và 0,336, tập 16 được 20,84 và 0,345. Muốn làm tự động phải nhận ra được ảnh răng cưa, hiện `guess()` coi ảnh đó là sạch.
+
+Chưa thử ở P6: tốc độ trên card đồ họa thật và trên điện thoại. Bằng CPU 3 luồng, 0,26 triệu điểm ảnh đầu ra mất 14 đến 20 giây, nên chưa đặt làm mặc định.
 
 Mục tiêu P5: phóng đẹp hơn waifu2x và Real-ESRGAN, bắt đầu từ loại ảnh cả hai đều làm hỏng là ảnh có lưới chấm.
 
@@ -45,7 +75,7 @@ Vì ảnh sạch bị xấu đi nên Tự chọn chỉ bật mức Vừa khi ả
 
 Còn dở ở P5:
 
-- AI gộp mới học thử bằng CPU, chưa có trong web. Trung bình đề thi: PSNR 20,52 và LPIPS 0,354 (waifu2x 20,50 và 0,426, Real-ESRGAN 19,60 và 0,344), còn thua rõ ở ảnh sạch và JPG nát. Sổ Colab và bộ cài Windows chưa chạy trên card đồ họa thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
+- AI gộp mới học bằng CPU (đưa vào web ở P6). Sổ Colab đã được chủ dự án chạy trên card đồ họa thật nhưng chưa lấy được tệp kết quả. Bộ cài Windows chưa chạy trên card thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
 - AI xóa chấm làm nhạt một phần nét gạch ca-rô vẽ tay: đo trên ảnh thử của chủ dự án còn 0,91 so với ảnh gốc, dải yếu nhất 0,78, và thay đổi theo chỗ đặt ô. AI gộp giữ được 0,98 vì thấy cả ảnh gốc.
 - Xóa chấm còn để lại vài sọc rất mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
 
@@ -55,7 +85,7 @@ Còn dở ở P5:
 - Luôn chạy cả bước xóa chấm, kể cả ảnh không có chấm: bỏ qua thì ảnh răng cưa xấu đi, LPIPS 0,288 thành 0,356.
 - CPU: 54 giây cho mỗi triệu điểm ảnh đầu ra, model waifu2x 4 lần chỉ 12 giây. Vì vậy AI gộp chỉ nên là mặc định khi có WebGPU; máy chạy bằng CPU giữ model hiện tại, trừ khi người dùng tự chọn. Muốn dùng rộng trên CPU và điện thoại thì phải dạy thêm một bản nhỏ học theo bản này.
 - WebGPU giả lập (SwiftShader) chạy được và ra kết quả trùng CPU. Tốc độ trên card thật chưa đo.
-- Việc còn lại trong `app/engine.js`: `cut()` và `worker.js` nhận 6 kênh (ảnh đã xóa chấm và ảnh gốc), `pick()` chọn AI gộp khi phóng 4 lần có WebGPU, giữ cách gọi cũ để web Kenrori không phải sửa.
+- Đã nối vào web ở P6 dưới dạng lựa chọn. Việc còn lại: đo trên card thật rồi mới tính chuyện tự chọn.
 - Chưa thử: manga đen trắng muốn giữ chấm. AI gộp luôn xóa chấm nên ca này vẫn dùng model cũ.
 
 Đã thử khi dạy AI gộp, đừng lặp lại:
@@ -92,7 +122,7 @@ Mốc để đối chiếu: với cùng model và thiết lập, P4 ra ảnh gi�
 
 Làm trên nhánh riêng, mỗi mốc có kiểm thử và ghi rõ phần chưa xác minh. Không giả lập kết quả kiểm thử phần cứng.
 
-1. Học AI gộp, không cho học tập 16 của Pepper&Carrot vì đó là đề thi. Thử bằng CPU đã thấy tiến bộ, bước này học bằng card đồ họa trên Google Colab vì máy chủ dự án không có card NVIDIA. Chỉ đưa vào web khi hơn cả hai đối thủ trên đề thi và không ngả màu.
+1. Học tiếp AI gộp bằng card đồ họa trên Google Colab vì máy chủ dự án không có card NVIDIA. Học thêm bằng CPU đã chạm trần. Không cho học tập 16 và 20 của Pepper&Carrot vì đó là đề thi. Bản mới phải hơn `app/gop.onnx` trên cả hai đề và không ngả màu thì mới thay. Đo Nét gọn trên card thật, nhận ra ảnh răng cưa, rồi mới để Tự chọn dùng nó.
 2. Kho web `kenrori/Kenrori`, tệp `js/cong-cu.js`: cho mục `phong-anh` nhận nhiều tệp (`many: true`), gọi `cur.openAll(files)` nếu có, không thì `cur.open(files[0])`, và truyền `onSendAll` để chuyển cả lô sang công cụ nén ảnh. Làm bằng PR riêng ở kho đó, thêm ca kiểm thử vào `tests/tools.spec.cjs`.
 3. Đo trên máy thật: Android Chrome và Brave, iPhone Safari, PC có card đồ họa. Ghi thời gian, RAM, có chuyển sang CPU hay không.
 4. Đối chiếu mù 120 ảnh có quyền dùng: manga Việt, manga Nhật, manhwa, anime, bìa scan, game CG. Đổi vị trí A/B ngẫu nhiên, ít nhất ba người chấm. Không dùng PSNR để suy ra chất lượng đọc.

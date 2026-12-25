@@ -136,6 +136,24 @@ with sync_playwright() as pw:
     assert all(lo >= d['khoang'][0][0] - 1 and hi <= d['khoang'][0][1] + 1 for lo, hi in d['khoang'][1:]), 'không được sinh viền sáng hơn hoặc tối hơn ảnh'
     only(p, png(41, 31, noise), 'g.png')
 
+    # Nét gọn (AI Kenrori, 4 lần): chỉ mở khi dùng được, trang đen trắng tự về AI cũ, xóa sạch chấm mà giữ màu, nét và nền trong suốt; chia luồng không đổi kết quả
+    seg = lambda v: p.locator(f'[data-seg=quality] [data-v={v}]'); picked = lambda: p.eval_on_selector('[data-seg=quality] [aria-checked=true]', 'b=>b.dataset.v')
+    assert seg('gop').is_disabled(); choose(p, 'scale', 4); p.wait_for_timeout(100); assert seg('lite').is_disabled(); choose(p, 'quality', 'gop'); p.wait_for_timeout(100); assert picked() == 'gop'
+    for f, on in ((png(160, 120, lambda x, y: (0, 0, 0, 255) if (x // 6 + y // 9) % 5 == 0 else (255, 255, 255, 255)), False), (png(220, 180, lambda x, y: (*[halftone(x, y)[0]] * 3, 255)), False), (jpeg(p, 120, 90, 60), True)):
+        only(p, f, f'gọn{len(f)}.png'); p.wait_for_timeout(150); assert ('nét gọn' in est()) == on, (on, est())
+    for k, v in (('dots', 0), ('profile', 'photo'), ('profile', 'ink')): choose(p, k, v); p.wait_for_timeout(100); assert seg('gop').is_disabled() and picked() == 'best' and 'nét gọn' not in est(), k; choose(p, k, 'auto')
+    choose(p, 'scale', 2); p.wait_for_timeout(100); assert picked() == 'best' and 'nét gọn' not in est(); choose(p, 'scale', 4)
+    only(p, png(160, 70, lambda x, y: halftone(x + 60, y)), 'gọn.png'); p.wait_for_timeout(150); assert 'nét gọn' in est(); m = run(p); name, data = saved(p); assert m.startswith('Xong') and name == 'gọn-4x.png' and size(data) == (640, 280), (m, name)
+    a = p.evaluate("""async()=>{const d=document.querySelector('[data-r=after]').getContext('2d').getImageData(0,0,640,280).data,L=(x,y)=>{const i=4*(y*640+x);return (d[i]+d[i+1]+d[i+2])/3},I=new Float64Array(641*281),A=[0,0,0],B=[0,0,0];let n=0,m=0,q=0
+      for(let y=0;y<280;y++)for(let x=0;x<640;x++)I[(y+1)*641+x+1]=L(x,y)+I[y*641+x+1]+I[(y+1)*641+x]-I[y*641+x];const box=(x,y,r)=>(I[(y+r+1)*641+x+r+1]-I[(y-r)*641+x+r+1]-I[(y+r+1)*641+x-r]+I[(y-r)*641+x-r])/(2*r+1)**2
+      for(let y=40;y<240;y++)for(let x=24;x<160;x++){for(let k=0;k<3;k++)A[k]+=d[4*(y*640+x)+k];q+=(L(x,y)-box(x,y,16))**2;n++}
+      const src=document.querySelector('[data-r=before]').getContext('2d').getImageData(0,0,160,70);for(let y=10;y<60;y++)for(let x=6;x<40;x++){for(let k=0;k<3;k++)B[k]+=src.data[4*(y*160+x)+k];m++}
+      const E=KUEngine.create('./'),go=async workers=>{const r=await E.run(src,{scale:4,quality:'gop',profile:'art',noise:0,backend:'cpu',workers});return [r.out.data,r.model.id]},[u,ai]=await go(1),[v]=await go(2);E.dispose();let w=0;for(let i=0;i<u.length;i++)w=Math.max(w,Math.abs(u[i]-v[i]))
+      const at=(x,y)=>[...d.slice(4*(y*640+x),4*(y*640+x)+4)];return {mau:A.map(a=>Math.round(a/n)),goc:B.map(b=>Math.round(b/m)),sot:+Math.sqrt(q/n).toFixed(2),net:at(200,140),trong:at(628,140)[3],luong:w,ai}}""")
+    # sot: chấm còn sót sau khi trừ màu đậm nhạt chậm có sẵn trong ảnh. Đo ngày 24/12/2026: ảnh gốc 50, xóa chấm rồi phóng bằng AI cũ 0,7
+    print('Nét gọn 4x:', m, a); assert a['sot'] < 2 and max(abs(x - y) for x, y in zip(a['mau'], a['goc'])) < 12 and max(a['net'][:3]) < 70 and a['trong'] == 0 and a['luong'] == 0 and a['ai'] == 'gop-4x'
+    choose(p, 'scale', 2); choose(p, 'quality', 'lite'); only(p, png(41, 31, noise), 'h.png')
+
     # Nhiều ảnh: tệp hỏng không làm hỏng cả lô, dừng giữa chừng rồi làm tiếp, ZIP đủ ảnh và tên không trùng
     p.locator('.ku-rm').first.click(); A, B = png(41, 31, noise), png(60, 44, noise)
     upload(p, (A, 'trang 1.png'), (b'hong', 'hong.png'), (B, 'trang 2.png'), (A, 'trang 1.png'), (B, 'Bìa.png')); p.wait_for_function("document.querySelectorAll('.ku-list li').length==5")
@@ -186,7 +204,7 @@ with sync_playwright() as pw:
     if GPU:
         p.unroute('**/cunet-scale2x.onnx')
         print('GPU giả lập:', p.evaluate("""async()=>{const a=await navigator.gpu?.requestAdapter();if(!a)return 'không có';const d=new ImageData(60,50);for(let i=0;i<d.data.length;i++)d.data[i]=i%4==3?255:(i*7)%251;
-          const go=async backend=>{const st=[],E=KUEngine.create('./'),r=await E.run(d,{scale:2,quality:'lite',noise:0,backend,gpuWait:240000,onStage:(s,g,m)=>st.push(s+(m?': '+m:''))});E.dispose();return [r,st]},[g,st]=await go('gpu'),[c]=await go('cpu');let m=0;for(let i=0;i<g.out.data.length;i++)m=Math.max(m,Math.abs(g.out.data[i]-c.out.data[i]));return {gpu:g.gpu,st,ms:Math.round(g.ms),'lệch so với CPU':m}}"""))
+          const go=async(backend,o={scale:2,quality:'lite'})=>{const st=[],E=KUEngine.create('./'),r=await E.run(d,{...o,noise:0,backend,gpuWait:240000,onStage:(s,g,m)=>st.push(s+(m?': '+m:''))});E.dispose();return [r,st]},[g,st]=await go('gpu'),[c]=await go('cpu'),G={scale:4,quality:'gop'},[g2,s2]=await go('gpu',G),[c2]=await go('cpu',G);let m=0,m2=0;for(let i=0;i<g2.out.data.length;i++)m2=Math.max(m2,Math.abs(g2.out.data[i]-c2.out.data[i]));for(let i=0;i<g.out.data.length;i++)m=Math.max(m,Math.abs(g.out.data[i]-c.out.data[i]));return {gpu:g.gpu,st,ms:Math.round(g.ms),'lệch so với CPU':m,'nét gọn':{gpu:g2.gpu,st:s2,ms:Math.round(g2.ms),'lệch so với CPU':m2}}}"""))
     print('Lỗi trang:', errors); assert not errors
     bad = [(m, u) for m, u in net if m != 'GET' or not u.startswith((URL, 'http://127.0.0.1:8099/', 'blob:', 'data:'))]
     assert not bad, bad

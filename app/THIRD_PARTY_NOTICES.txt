@@ -16,5 +16,11 @@ Kenrori Upscaler dùng các phần mềm và model sau. Danh sách tệp, nguồ
    Tác giả tranh không tham gia và không bảo trợ dự án này.
    https://github.com/Deevad/peppercarrot_ep03_translation (tương tự với ep06 và ep14)
 
+6. gop.onnx (AI nét gọn 4 lần) do dự án Kenrori huấn luyện tiếp từ RealESRGAN_x4plus_anime_6B.pth của Xintao Wang,
+   giấy phép BSD 3-Clause (xem ESRGAN-LICENSE). Đã thay lớp đầu để nhận 6 kênh và học tiếp, nên kết quả khác bản gốc.
+   https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth
+   Bài học lấy từ cùng nguồn tranh với dots.onnx ở mục 5 (Pepper&Carrot tập 3, 6, 14, David Revoy, CC BY 4.0), kèm tranh do mã tự vẽ.
+   Xintao Wang và những người đóng góp cho Real-ESRGAN không tham gia và không bảo trợ dự án này.
+
 Chỉ có trong kho mã, không nằm trong bản đăng: bench/{runner,utils,models,seam_blending}.js lấy từ https://unlimited.waifu2x.net/js/
 và trọng số phụ trợ từ nagadomi/nunif, giấy phép MIT.

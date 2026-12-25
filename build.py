@@ -6,7 +6,7 @@ from pathlib import Path
 import json, shutil, sys
 from restore import ready
 
-KEEP = ['index.html', 'engine.js', 'worker.js', 'ui.js', 'ui.css', 'sample.webp', 'ORT-LICENSE', 'ORT-ThirdPartyNotices.txt', 'THIRD_PARTY_NOTICES.txt', 'WAIFU-LICENSE']
+KEEP = ['index.html', 'engine.js', 'worker.js', 'ui.js', 'ui.css', 'sample.webp', 'ORT-LICENSE', 'ORT-ThirdPartyNotices.txt', 'THIRD_PARTY_NOTICES.txt', 'WAIFU-LICENSE', 'ESRGAN-LICENSE']
 
 def build():
     app, dist = Path('app'), Path('dist')
@@ -21,6 +21,7 @@ def build():
             for level in range(4):
                 if not any((m['style'], m['scale'], m['level']) == (style, scale, level) for m in have): sys.exit(f'Không còn model {style} {scale}x mức {level}')
     if not any(m['style'] == 'dots' for m in have): sys.exit('Thiếu AI xóa lưới chấm')
+    if not any(m['style'] == 'gop' for m in have): sys.exit('Thiếu AI nét gọn')
     lock['models'] = have
     for name in KEEP: shutil.copy(app / name, dist / name)
     for name, sha in lock['runtimeFiles'].items():
