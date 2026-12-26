@@ -163,6 +163,37 @@ def smoke(I, L, n, s, U):
     p = torch.rand(3, 3, generator=GEN); lo, hi = p[0] * .45, 1 - p[1] * .5; mid = lo + (hi - lo) * (.2 + .6 * p[2]); lo, mid, hi = (v[:, None, None] for v in (lo, mid, hi))
     return (lo + (mid - lo) * (2 * t).clamp(max=1) + (hi - mid) * (2 * t - 1).clamp(min=0)) * (1 - L) + I * L
 
+def billow(n, s, U):
+    """Khói, mây cuộn nhiều tầng, 0..1: cuộn to có mép mềm, bên trong sần tới cỡ vài điểm ảnh. s: cỡ một điểm ảnh đầu vào"""
+    r = lambda c: F.interpolate(torch.rand(1, 1, math.ceil(n / c) + 3, math.ceil(n / c) + 3, generator=GEN), scale_factor=float(c), mode='bicubic', recompute_scale_factor=False)[0, 0][int(c * U()):, int(c * U()):][:n, :n]
+    c = s * (14 + 40 * U()); end = s * (1.2 + 2.5 * U()); keep = .5 + .22 * U(); puff = .55 * U() ** 1.5; t, w, tot = torch.zeros(n, n), 1., 0.
+    while c > end: v = r(max(2, round(c))); t = t + w * (puff * (1 - (2 * v - 1).abs() * 1.4) + (1 - puff) * v); tot += w; w *= keep; c /= 1.9
+    amp = s * 3.5 * U() ** 2; g = torch.linspace(-1, 1, n); y, x = torch.meshgrid(g, g, indexing='ij'); q = s * (10 + 20 * U()); dx, dy = (r(round(q)) - .5) * amp * 4 / n, (r(round(q)) - .5) * amp * 4 / n   # bẻ cong cho có cuộn
+    t = F.grid_sample(t[None, None], torch.stack([x + dx, y + dy], -1)[None], mode='bilinear', padding_mode='reflection', align_corners=True)[0, 0]
+    a, b = torch.quantile(t.flatten()[::7], torch.tensor([.02, .98])); return ((t - a) / (b - a + 1e-6)).clamp(0, 1)
+
+def fume(n, s, U):
+    """Tranh toàn khói lửa: nền tối chuyển dần sang khói sáng, cùng một gam màu, có thể có đốm lửa"""
+    t = billow(n, s, U); a = U() * 2 * math.pi; g = torch.linspace(-1, 1, n); y, x = torch.meshgrid(g, g, indexing='ij'); t = (t * (.35 + .5 * U()) + (x * math.cos(a) + y * math.sin(a)) * .45 * U() + .1 + .35 * U()).clamp(0, 1); t = t * t * (3 - 2 * t) if U() < .4 else t
+    p = torch.rand(3, 3, generator=GEN); hi = 1 - p[1] * (.12 + .4 * U()); mid = hi * (.35 + .35 * p[2]) if U() < .7 else p[2] * .8; lo = mid * (.45 * p[0]) if U() < .7 else p[0] * .3
+    lo, mid, hi = (v[:, None, None] for v in (lo, mid, hi)); O = lo + (mid - lo) * (2 * t).clamp(max=1) + (hi - mid) * (2 * t - 1).clamp(min=0)
+    if U() < .35:
+        yy, xx = torch.meshgrid(torch.arange(n), torch.arange(n), indexing='ij')
+        for _ in range(1 + int(U() * 5)):
+            d = ((yy - U() * n) ** 2 + (xx - U() * n) ** 2).sqrt() / s; q = .5 + 1.4 * U(); k = ((q - d) * 1.5 + .5).clamp(0, 1) + .35 * torch.exp(-(d / (q * 2.5)) ** 2); O = O + (hi * .5 + .5 - O) * k.clamp(0, 1) * (.5 + .5 * U())
+    return O.clamp(0, 1)
+
+def mist(I, U):
+    """Chấm li ti phủ trên khói: chu kỳ 2,5 tới 4 điểm ảnh, gần 45 độ, lấy mẫu thô, đậm nhạt theo từng vùng"""
+    _, h, w = I.shape; p = 2.45 + 1.4 * U() ** 1.5; a = math.pi / 4 + (.05 if U() < .75 else .8) * (U() - .5); y, x = torch.meshgrid(torch.arange(h) + U() * 9, torch.arange(w) + U() * 9, indexing='ij'); j = [1 + .02 * (U() - .5) for _ in range(2)]
+    u, v = (x * math.cos(a) + y * math.sin(a)) * 2 * math.pi / p * j[0], (-x * math.sin(a) + y * math.cos(a)) * 2 * math.pi / p * j[1]
+    q, r = (field(h, w), field(h, w)) if U() < .4 else (torch.ones(h, w), torch.ones(h, w)); T = rank((q * torch.cos(u) + r * torch.cos(v)) / (q * q + r * r + 1e-4).sqrt()); soft = 60 if U() < .6 else 2.5 + 8 * U()
+    dark = 1 - I.amax(0); t = (dark * (.4 + .6 * U()) + (.35 * U()) * field(h, w)).clamp(0, .8); t = torch.minimum(t, dark * .97); k = U()
+    if k < .5: base = (I / (1 - t)).clamp(0, 1); D = ((t - T) * soft + .5).clamp(0, 1); O = base * (1 - D)                    # mực đen
+    else: d = (.05 + .4 * U()) * (field(h, w) if U() < .6 else 1); t = .25 + .5 * U(); D = ((t - T) * soft + .5).clamp(0, 1); d = torch.minimum(d * torch.ones(h, w), torch.minimum(I / (1 - t), (1 - I) / t).amin(0)); O = I + d * t - d * D
+    if U() < .5: O = I + (O - I) * (.15 + .85 * field(h, w))
+    return O.clamp(0, 1)
+
 def screen(I, L, U, faint=False):
     """I: 3xHxW sạch, L: mặt nạ nét. Trả (ảnh đã phủ chấm, có phải đen trắng không); trung bình vùng vẫn bằng I."""
     _, h, w = I.shape; soft = 60 if U() < (.7 if FINE else .5) else 3 + 9 * U()
@@ -196,7 +227,13 @@ def jpeg(x, q): return decode_jpeg(encode_jpeg((x.clamp(0, 1) * 255 + .5).byte()
 
 def spoil(hi, line, s, U):
     """Làm hỏng ảnh to như ngoài đời để tạo đầu vào nhỏ hơn s lần. Trả (đầu vào, ảnh nhỏ sạch, ảnh to đích)."""
-    h = hi.shape[-1] // s; fog = U() < .15; hi = smoke(hi, line, hi.shape[-1], s, U) if fog else hi; lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
+    h = hi.shape[-1] // s
+    if U() < FUME:   # bài khói riêng: ít hoặc không có nét, chấm li ti. Thiếu bài này thì AI vẽ khói thành mảng mép cứng kèm vệt chéo
+        n = hi.shape[-1]; O = fume(n, s, U); m = line if U() < .35 else line * 0; hi = O * (1 - m) + hi * m; lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(m, s)
+        y, x = int(U() * s), int(U() * s); O = lo if U() < .7 else hi[:, y::s, x::s]; O = mist(O, U) if U() < .88 else O; M = (L * 1.5).clamp(0, 1) if U() < .6 else 0; O = O * (1 - M) + lo * M
+        if U() < .3: O = jpeg(O, 60 + 38 * U())
+        return (O.clamp(0, 1) * 255).round() / 255, lo, hi
+    fog = U() < .15; hi = smoke(hi, line, hi.shape[-1], s, U) if fog else hi; lo = F.avg_pool2d(hi, s); L = F.avg_pool2d(line, s); k = U(); src = blur(hi, s * (.2 + .55 * U())) if U() < .25 else hi
     if k < .3: y, x = int(U() * s), int(U() * s); O = src[:, y::s, x::s]                                    # răng cưa
     elif k < .55: O = F.avg_pool2d(src, s)
     else: O = F.interpolate(src[None], (h, h), mode='bicubic' if k < .85 else 'bilinear', antialias=True)[0].clamp(0, 1)
@@ -213,4 +250,4 @@ def spoil(hi, line, s, U):
         if U() < .3: d = int(U() * 7) + 1; O = jpeg(O.roll((d, d), (1, 2)), 50 + 45 * U()).roll((-d, -d), (1, 2))   # nén hai lần, lệch ô
     return (O.clamp(0, 1) * 255).round() / 255, lo, hi
 
-GEN, FINE = torch.Generator(), False
+GEN, FINE, FUME = torch.Generator(), False, .35

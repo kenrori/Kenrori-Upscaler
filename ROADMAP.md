@@ -2,7 +2,23 @@
 
 ## Trạng thái hiện tại: P6
 
-Đọc phần này trước khi làm tiếp. P5 (xóa lưới chấm, vẽ lại nét) đã gộp vào `main` ngày 24/12/2026 qua PR số 6. P6 thêm kiểu "Nét gọn", nằm trên nhánh, chờ chủ dự án duyệt.
+Đọc phần này trước khi làm tiếp. P5 (xóa lưới chấm, vẽ lại nét) đã gộp vào `main` ngày 24/12/2026 qua PR số 6. P6 thêm kiểu "Nét gọn", đã gộp ngày 25/12/2026 qua PR số 7. P6.1 dạy thêm cho Nét gọn về khói, nằm trên nhánh, chờ chủ dự án duyệt.
+
+Đã xong ở P6.1 (chỉ thay `app/gop.onnx`, các kiểu khác không đổi):
+
+- Lỗi: khói mềm phủ chấm li ti bị vẽ thành mảng phẳng mép cứng kèm vệt chéo. Nguồn lỗi là bước xóa chấm; bước phóng chép lại. Bài học khói cũ toàn chấm to và mây quá mượt nên không bao giờ gặp ca này.
+- Thêm bài khói riêng trong `train/data.py` (`billow`, `fume`, `mist`, tỉ lệ `FUME` 35%), học tiếp giai đoạn hai 2.918 bước bằng CPU từ bản P6. Bản phát hành trộn 70% bản mới với 30% bản P6: bản mới nguyên chất sạch khói hơn chút nhưng làm sứt nét mảnh và kém ở chấm nhỏ.
+- Đề khói mới `train/exam.py --khoi`.
+
+| | Web P6 | P6.1 |
+| --- | --- | --- |
+| Đề khói, 20 ảnh tự vẽ: PSNR / LPIPS | 35,57 / 0,214 | 36,65 / 0,154 |
+| Tập 16, 42 ảnh | 20,54 / 0,340 | 20,49 / 0,328 |
+| Tập 20, 42 ảnh | 21,96 / 0,326 | 21,90 / 0,319 |
+
+Cả ba đề nay đều đã dùng để chọn tỉ lệ trộn, nên lần so với đối thủ tiếp theo cần một đề mới.
+
+Đã thử cho khói, đừng lặp lại: làm mềm mọi mép yếu dưới lưới chấm (hết vệt nhưng LPIPS ở chấm nhỏ xấu đi từ 0,42 thành 0,53); nhận vùng khói theo mật độ nét (dính cả tóc và vải); cộng lại phần sắc độ đã làm mờ của ảnh gốc (vô hại nhưng vệt chéo còn nguyên).
 
 Đã xong ở P6:
 
@@ -77,7 +93,7 @@ Còn dở ở P5:
 
 - AI gộp mới học bằng CPU (đưa vào web ở P6). Sổ Colab đã được chủ dự án chạy trên card đồ họa thật nhưng chưa lấy được tệp kết quả. Bộ cài Windows chưa chạy trên card thật; GitHub Actions chỉ thử bộ cài trên Windows bằng CPU.
 - AI xóa chấm làm nhạt một phần nét gạch ca-rô vẽ tay: đo trên ảnh thử của chủ dự án còn 0,91 so với ảnh gốc, dải yếu nhất 0,78, và thay đổi theo chỗ đặt ô. AI gộp giữ được 0,98 vì thấy cả ảnh gốc.
-- Xóa chấm còn để lại vài sọc rất mờ ở vùng khói có chấm, và không tự nhận ra lưới chấm thưa hơn 8 px.
+- Xóa chấm còn để lại vài sọc rất mờ ở vùng khói có chấm (Nét gọn đã sửa ở P6.1, các kiểu khác còn), và không tự nhận ra lưới chấm thưa hơn 8 px.
 
 Đưa AI gộp vào web, đã đo trước bằng bản học thử (ngày 24/12/2026, Chromium trên Linux, một luồng):
 

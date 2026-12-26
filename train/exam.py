@@ -4,6 +4,7 @@
         [--dots dots.pt] [--merge merge.pt] [--lpips <alexnet.pth> <lpips_alex.pth>] [--phan 0/2]
         [--v3 <thư mục có v3-*.onnx>] [--chi doi-thu | kenrori | v3] [--nhan 2]
     python train/exam.py --bang <thư mục kết quả>
+    python train/exam.py --khoi <merge.pt> [merge khác...] --lpips <alexnet.pth> <lpips_alex.pth>   # 20 ảnh khói tự vẽ phủ chấm li ti, không dùng để dạy
 
 Luật: Kenrori dùng đúng một thiết lập tự chọn. Đối thủ được thử nhiều thiết lập, kể cả làm mờ chấm trước,
 rồi lấy bản tốt nhất (kể cả waifu2x V3, chạy 2 lần liên tiếp vì chỉ có bản 2x) trên TỪNG ảnh và TỪNG thước đo. PSNR, SSIM càng cao càng tốt, LPIPS càng thấp càng tốt.
@@ -98,6 +99,15 @@ def main():
             for who, b in res.items(): rows.append(dict(anh=name, kieu=kind, ai=who, **{k: v[0] for k, v in b.items()}, cach={k: v[1] for k, v in b.items()}))
             print(name, kind, {w: [b[k][0] for k in b] for w, b in res.items()}, flush=True); (out / f'diem-{only}-{part}.json').write_text(json.dumps(rows, ensure_ascii=False, indent=1))
 
+def fumes(paths, lp):
+    torch.set_num_threads(4); data.FUME = 1.; Q = []
+    for i in range(20): r = np.random.default_rng(990000 + i); data.GEN.manual_seed(990000 + i); Q.append(data.spoil(torch.ones(3, 448, 448), torch.zeros(1, 448, 448), 4, r.random))
+    for p in paths:
+        m = Merge(); m.load_state_dict(torch.load(p, map_location='cpu', weights_only=True)['net']); m.eval(); R = []
+        with torch.inference_mode():
+            for x, _, hi in Q: u = m(x[None])[0].clamp(0, 1)[:, :, 32:-32, 32:-32]; h = hi[None, :, 32:-32, 32:-32]; R.append((float(-10 * torch.log10(((u - h) ** 2).mean())), lp(u, h)))
+        print(p, 'đề khói: PSNR %.2f, LPIPS %.4f' % tuple(np.mean(R, 0)), flush=True)
+
 def table(out):
     rows = [r for f in sorted(Path(out).glob('diem-*.json')) for r in json.loads(f.read_text())]; one = {}
     for r in rows:  # cùng ảnh, cùng AI mà chấm nhiều đợt thì giữ điểm tốt nhất
@@ -107,4 +117,7 @@ def table(out):
         print(f'\n| {k.upper()} | ' + ' | '.join(who) + ' |\n|' + '---|' * (len(who) + 1))
         for t in [*kinds, 'trung bình']: print(f'| {t} | ' + ' | '.join(f"{np.mean([r[k] for r in rows if r['ai'] == w and t in (r['kieu'], 'trung bình')]):.{2 if k == 'psnr' else 3}f}" for w in who) + ' |')
 
-if __name__ == '__main__': table(sys.argv[2]) if sys.argv[1] == '--bang' else main()
+if __name__ == '__main__':
+    if sys.argv[1] == '--bang': table(sys.argv[2])
+    elif sys.argv[1] == '--khoi': k = sys.argv.index('--lpips'); fumes(sys.argv[2:k], Lpips(*sys.argv[k + 1:k + 3]))
+    else: main()
