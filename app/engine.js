@@ -102,11 +102,13 @@
     async function asset(file, sha, bytes, onLoad, signal) {
       const key = base + file + '?sha=' + sha.slice(0, 16); let store = null
       try { store = await caches.open(CACHE); const hit = await store.match(key); if (hit) { const b = await hit.arrayBuffer(); if (b.byteLength === bytes || !bytes) { onLoad?.(bytes || b.byteLength); return b } } } catch (e) { }
-      const res = await fetch(base + file, { signal }); if (!res.ok) throw Error('Không tải được AI (' + res.status + '). Kiểm tra mạng rồi thử lại.')
+      // Thay AI thì tên tệp vẫn vậy, nên gắn mã vào đường dẫn để trình duyệt không đưa lại bản cũ còn hạn lưu
+      const res = await fetch(base + file + '?v=' + sha.slice(0, 16), { signal }); if (!res.ok) throw Error('Không tải được AI (' + res.status + '). Kiểm tra mạng rồi thử lại.')
       const rd = res.body?.getReader?.(); let buf
       if (rd) { const parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onLoad?.(n) } buf = new Uint8Array(n); let o = 0; for (const x of parts) { buf.set(x, o); o += x.length } buf = buf.buffer }
       else buf = await res.arrayBuffer()
       if (hex(await crypto.subtle.digest('SHA-256', buf)) !== sha) throw Error('Sai mã kiểm tra model')
+      try { for (const r of await store?.keys() || []) if (r.url !== key && r.url.startsWith(base + file + '?sha=')) await store.delete(r) } catch (e) { } // bỏ bản cũ của cùng tệp cho đỡ tốn chỗ
       try { await store?.put(key, new Response(buf.slice(0), { headers: { 'content-type': 'application/octet-stream' } })) } catch (e) { }
       return buf
     }
