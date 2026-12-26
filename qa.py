@@ -1,5 +1,5 @@
 """Kiểm thử bản dựng trong dist/ bằng Chromium thật. Thêm --gpu để bật WebGPU giả lập (SwiftShader)."""
-import functools, http.server, io, os, struct, sys, threading, zipfile, zlib
+import functools, hashlib, http.server, io, json, os, struct, sys, threading, zipfile, zlib
 from playwright.sync_api import sync_playwright
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -8,12 +8,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
     def log_message(self, *a): pass
 
-def serve(port):
-    s = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Handler, directory='dist'))
+class Swap(Handler):
+    """Máy chủ cho trình duyệt giữ tệp 10 phút như GitHub Pages. Bật new thì thay AI mà tên tệp vẫn cũ, giống lúc vừa đăng bản mới."""
+    new, OLD, NEW = False, 'cunet-noise0_scale2x.onnx', 'cunet-noise1_scale2x.onnx'
+    def end_headers(self):
+        self.send_header('Cache-Control', 'max-age=600'); super().end_headers()
+    def translate_path(self, path):
+        return super().translate_path(path.replace(self.OLD, self.NEW) if Swap.new else path)
+    def do_GET(self):
+        if not self.path.startswith('/models.lock.json'): return super().do_GET()
+        lock = json.loads(open('dist/models.lock.json', encoding='utf-8').read())
+        if Swap.new: next(m for m in lock['models'] if m['file'] == self.OLD)['sha256'] = hashlib.sha256(open('dist/' + self.NEW, 'rb').read()).hexdigest()
+        body = json.dumps(lock).encode(); self.send_response(200); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+
+def serve(port, handler=Handler):
+    s = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(handler, directory='dist'))
     threading.Thread(target=s.serve_forever, daemon=True).start()
 
 http.server.ThreadingHTTPServer.handle_error = lambda *a: None  # trình duyệt ngắt tải giữa chừng khi bấm dừng
-serve(8098); serve(8099)
+serve(8098); serve(8099); serve(8100, Swap)
 URL, GPU = 'http://127.0.0.1:8098/', '--gpu' in sys.argv
 FLAGS = ['--no-sandbox'] + (['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=vulkan', '--ignore-gpu-blocklist'] if GPU else [])
 
@@ -79,7 +92,7 @@ with sync_playwright() as pw:
     name, data = saved(p); assert name == 'thử-2x.png' and size(data) == (82, 62), (name, size(data))
     p.select_option('[data-r=fmt]', 'webp'); name, data = saved(p); assert name == 'thử-2x.webp' and data[8:12] == b'WEBP'
     p.select_option('[data-r=fmt]', 'jpg'); name, data = saved(p); assert name == 'thử-2x.jpg' and data[:3] == b'\xff\xd8\xff'; p.select_option('[data-r=fmt]', 'png')
-    n = len([u for _, u in net if u.endswith('.onnx')]); m = run(p); assert len([u for _, u in net if u.endswith('.onnx')]) == n, 'phải dùng lại AI đã tải'
+    onnx = lambda: len([u for _, u in net if '.onnx' in u]); n = onnx(); assert n; m = run(p); assert onnx() == n, 'phải dùng lại AI đã tải'
     p.check('[data-r=cmp]'); assert r(p, 'prev').is_visible(); p.uncheck('[data-r=cmp]')
     p.focus('[data-r=div]'); p.keyboard.press('End'); assert r(p, 'div').get_attribute('aria-valuenow') == '100'
     print('Tải về, dùng lại AI, so sánh, bàn phím: đạt')
@@ -195,14 +208,20 @@ with sync_playwright() as pw:
     old = p.evaluate("""async()=>{const h=document.createElement('div');document.body.append(h);let got;const k=KUpscaler.mount(h,{base:'./',onSend:(b,n)=>got=[b.type,n],sendLabel:'Gửi'});const c=document.createElement('canvas');c.width=30;c.height=24;c.getContext('2d').fillRect(4,4,9,9);
       await k.open(await new Promise(o=>c.toBlob(o)),'cũ.png');h.querySelector('[data-a=run]').click();const b=k.busy();while(k.busy())await new Promise(o=>setTimeout(o,100));await new Promise(o=>setTimeout(o,300));h.querySelector('[data-a=send]').click();for(let i=0;i<50&&!got;i++)await new Promise(o=>setTimeout(o,50));k.dispose();const n=h.childNodes.length;h.remove();return [b,got,n]}""")
     print('Cách gắn cũ:', old); assert old == [True, ['image/png', 'cũ-2x.png'], 0]; choose(p, 'noise', 0)
-    p.evaluate("()=>caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x))))"); p.route('**/cunet-scale2x.onnx', lambda x: x.fulfill(body=b'bad model')); choose(p, 'quality', 'lite')
+    p.evaluate("()=>caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x))))"); p.route('**/cunet-scale2x.onnx*', lambda x: x.fulfill(body=b'bad model')); choose(p, 'quality', 'lite')
     only(p, png(41, 31, noise), 'c.png'); m = run(p); print('Sai mã:', m); assert 'Sai mã' in m; print('Dừng, chặn AI sai mã: đạt')
+
+    # Vừa dùng xong thì công cụ thay AI: phải tải đúng bản mới ngay, và bỏ bản cũ khỏi máy
+    q = browser.new_context().new_page(); q.goto('http://127.0.0.1:8100/'); fresh = """async()=>{const g=document.createElement('canvas').getContext('2d');g.fillStyle='#a53';g.fillRect(4,4,20,20);const E=KUEngine.create('./')
+      try{const r=await E.run(g.getImageData(0,0,40,32),{scale:2,quality:'lite',noise:1,backend:'cpu',workers:1}),c=await caches.open('kenrori-upscaler-v1');return [r.model.sha256.slice(0,16),(await c.keys()).map(k=>k.url).filter(u=>u.includes('cunet')).map(u=>u.split('?sha=')[1])]}catch(e){return e.message}finally{E.dispose()}}"""
+    a = q.evaluate(fresh); Swap.new = True; b = q.evaluate(fresh); q.context.close(); print('Thay AI khi trình duyệt còn giữ bản cũ:', a, b)
+    assert a[1] == [a[0]] and b[1] == [b[0]] and a[0] != b[0]; print('Thay AI cùng tên: đạt')
     # Ghép ô: chạy một luồng và hai luồng phải ra đúng một ảnh, kể cả khi nạp từ tên miền khác
     same = p.evaluate("""async()=>{const d=new ImageData(300,260);for(let i=0;i<d.data.length;i+=4){const x=(i/4)%300,y=i/1200|0;d.data[i]=128+90*Math.sin(x/9);d.data[i+1]=128+90*Math.sin(y/7);d.data[i+2]=(x*y)%255;d.data[i+3]=255}
       const go=async(base,n)=>{const E=KUEngine.create(base),r=await E.run(d,{scale:2,quality:'lite',noise:1,backend:'cpu',workers:n});E.dispose();return r.out.data};const a=await go('./',1),b=await go('http://127.0.0.1:8099/',2);let m=0;for(let i=0;i<a.length;i++)m=Math.max(m,Math.abs(a[i]-b[i]));return m}""")
     print('Chênh lệch 1 và 2 luồng, khác tên miền:', same); assert same == 0
     if GPU:
-        p.unroute('**/cunet-scale2x.onnx')
+        p.unroute('**/cunet-scale2x.onnx*')
         print('GPU giả lập:', p.evaluate("""async()=>{const a=await navigator.gpu?.requestAdapter();if(!a)return 'không có';const d=new ImageData(60,50);for(let i=0;i<d.data.length;i++)d.data[i]=i%4==3?255:(i*7)%251;
           const go=async(backend,o={scale:2,quality:'lite'})=>{const st=[],E=KUEngine.create('./'),r=await E.run(d,{...o,noise:0,backend,gpuWait:240000,onStage:(s,g,m)=>st.push(s+(m?': '+m:''))});E.dispose();return [r,st]},[g,st]=await go('gpu'),[c]=await go('cpu'),G={scale:4,quality:'gop'},[g2,s2]=await go('gpu',G),[c2]=await go('cpu',G);let m=0,m2=0;for(let i=0;i<g2.out.data.length;i++)m2=Math.max(m2,Math.abs(g2.out.data[i]-c2.out.data[i]));for(let i=0;i<g.out.data.length;i++)m=Math.max(m,Math.abs(g.out.data[i]-c.out.data[i]));return {gpu:g.gpu,st,ms:Math.round(g.ms),'lệch so với CPU':m,'nét gọn':{gpu:g2.gpu,st:s2,ms:Math.round(g2.ms),'lệch so với CPU':m2}}}"""))
     print('Lỗi trang:', errors); assert not errors
